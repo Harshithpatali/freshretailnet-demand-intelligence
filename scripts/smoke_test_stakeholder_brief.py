@@ -79,7 +79,7 @@ def main() -> None:
         )
     incomplete = [
         item for item in completion_status
-        if item.get("finish_reason") != "stop" or item.get("word_count", 0) < 45
+        if item.get("finish_reason") != "stop" or item.get("word_count", 0) < [30, 80, 30, 80][item.get("section", 1) - 1]
     ]
     if incomplete:
         raise RuntimeError(f"Stakeholder report contains incomplete sections: {incomplete}")

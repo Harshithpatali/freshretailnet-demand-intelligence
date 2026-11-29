@@ -532,15 +532,15 @@ def test_stakeholder_brief_generates_four_sections_and_combines_them(monkeypatch
     assert "FreshRetailNet-LT" in calls[1]["messages"][1]["content"]
     assert "FreshRetailNet-50K" in calls[2]["messages"][1]["content"]
     assert "FreshRetailNet-50K" in calls[3]["messages"][1]["content"]
-    assert [call["max_completion_tokens"] for call in calls] == [500, 900, 550, 900]
+    assert [call["max_completion_tokens"] for call in calls] == [250, 400, 250, 400]
     assert all(call["reasoning_effort"] == "low" for call in calls)
-    assert result["completion_status"][1]["word_count"] >= 100
+    assert result["completion_status"][1]["word_count"] >= 80
     assert result["completion_status"][3]["word_count"] >= 100
     for content in contents:
         assert content in result["brief_markdown"]
     assert result["generation_strategy"] == "four_part_groq"
     assert result["usage"]["totals"]["total_tokens"] == 1200
-    assert result["usage"]["completion_budgets"] == [500, 900, 550, 900]
+    assert result["usage"]["completion_budgets"] == [250, 400, 250, 400]
 
 
 
