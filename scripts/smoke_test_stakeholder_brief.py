@@ -72,16 +72,20 @@ def main() -> None:
     sections = markdown.split("## Part ")[1:]
     if len(sections) != 4:
         raise RuntimeError(f"Expected four report sections, received {len(sections)}.")
-    usage_parts = (result.get("usage") or {}).get("parts") or []
-    capped_parts = [
-        index for index, item in enumerate(usage_parts, start=1)
-        if isinstance(item, dict) and item.get("completion_tokens", 0) >= 390
-    ]
-    if capped_parts:
+    completion_status = result.get("completion_status") or []
+    if len(completion_status) != 4:
         raise RuntimeError(
-            f"Groq reached the 400-token completion cap in sections {capped_parts}; "
-            "report may be truncated."
+            f"Expected completion metadata for four sections, received {len(completion_status)}."
         )
+    incomplete = [
+        item for item in completion_status
+        if item.get("finish_reason") != "stop" or item.get("word_count", 0) < 45
+    ]
+    if incomplete:
+        raise RuntimeError(f"Stakeholder report contains incomplete sections: {incomplete}")
+    usage_parts = (result.get("usage") or {}).get("parts") or []
+    if len(usage_parts) != 4:
+        raise RuntimeError("Expected token-usage metadata for all four Groq calls.")
 
     report_path = Path("stakeholder-brief.md")
     report_path.write_text(markdown, encoding="utf-8")
@@ -95,6 +99,7 @@ def main() -> None:
         "report_characters": len(markdown),
         "report_bytes": report_path.stat().st_size,
         "usage": result.get("usage"),
+        "completion_status": completion_status,
     }
     Path("stakeholder-brief-run.json").write_text(
         json.dumps(summary, indent=2, ensure_ascii=False, default=str),

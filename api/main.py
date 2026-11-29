@@ -394,11 +394,11 @@ def _stakeholder_prompt_parts(
         "source_missing": any("inventory_optimizer_summary" in item for item in missing),
         "evidence": inventory_service,
         "instructions": (
-            "Write 60-80 words. Explain the 70-day population and five 7-day calibration plus "
+            "Write 80-100 words. Explain the 70-day population and five 7-day calibration plus "
             "five later evaluation windows. Define target fill, theoretical expected fill, empirical "
-            "fill and cycle service level (CSL); explain percentage-point gaps and what they mean. "
-            "Interpret the balanced scenario's cost and service metrics. Explicitly say costs are "
-            "normalized simulation assumptions, not actual savings; observed sales may be censored."
+            "fill and cycle service level (CSL); explain percentage-point gaps. Interpret balanced "
+            "scenario cost and service metrics. State costs are normalized simulation assumptions, "
+            "not actual savings; observed sales may be censored."
         ),
     }
 
@@ -415,11 +415,12 @@ def _stakeholder_prompt_parts(
         "audience": audience,
         "evidence": inventory_constraints,
         "instructions": (
-            "Write 200-250 words. Define replenishment/storage utilisation and percentiles, explain "
-            "which capacity is binding, interpret segment shortages and explain median MAE, pinball "
-            "loss, central-80% coverage and interval width. Compare moment-lognormal, empirical "
-            "bootstrap and conformal alternatives using only supplied scores. Give 2 operational "
-            "tests with owners and numeric acceptance criteria; do not claim the service target passed."
+            "Write 160-190 words in two short subsections: Capacity findings; Distribution diagnostics. "
+            "Define replenishment/storage utilisation and percentiles; identify the binding capacity "
+            "only if the evidence supports it. Interpret segment shortages, median MAE, pinball loss, "
+            "central-80% coverage and interval width. Compare moment-lognormal, empirical bootstrap "
+            "and conformal alternatives using supplied scores. End with two operational tests, named "
+            "role owners and numeric acceptance criteria. Do not claim the service target passed."
         ),
     }
 
@@ -437,9 +438,9 @@ def _stakeholder_prompt_parts(
         "audience": audience,
         "evidence": forecast_metrics,
         "instructions": (
-            "Write 60-80 words. Define MAE, RMSE, WAPE and signed bias in plain language. Compare "
-            "all supplied models on rolling and final-period metrics, explaining relative improvements. "
-            "Explain Fourier/STL, spectral, wavelet, residual correction and ensemble methods. Lower "
+            "Write 80-100 words. Define MAE, RMSE, WAPE and signed bias in plain language. Compare "
+            "the supplied baseline and strongest challengers on rolling and final-period metrics. Briefly "
+            "explain Fourier/STL, spectral, wavelet, residual correction and ensemble methods. Lower "
             "error is better; bias near zero is preferable. Forecast accuracy is not business savings. "
             "State that the seven-day evaluation period was previously used, not untouched."
         ),
@@ -459,11 +460,12 @@ def _stakeholder_prompt_parts(
         "audience": audience,
         "evidence": forecast_experiments,
         "instructions": (
-            "Write 200-250 words. Interpret paired-bootstrap improvements and 95% intervals; an "
-            "interval crossing zero is inconclusive. Explain direct wavelet-vs-spectral ablation, "
-            "ensemble weights and effective model count; do not call a single-model selection a blend. "
-            "Rank 2-3 next experiments with owners and measurable acceptance tests. Require a later "
-            "untouched temporal holdout before promotion. Keep datasets separate."
+            "Write 160-190 words in two short subsections: Statistical evidence; Decisions. Interpret "
+            "paired-bootstrap improvements and 95% intervals; an interval crossing zero is inconclusive. "
+            "Explain direct wavelet-vs-spectral ablation, ensemble weights and effective model count; "
+            "do not call a single-model selection a blend. Rank 2-3 experiments with role owners and "
+            "measurable acceptance tests. Require a later untouched temporal holdout before promotion. "
+            "Keep the two datasets separate."
         ),
     }
     payloads = [
@@ -1030,7 +1032,8 @@ def generate_stakeholder_brief(request: StakeholderBriefRequest):
         parts = _stakeholder_prompt_parts(request, evidence, sources, missing)
         system_message = _stakeholder_system_prompt()
         max_prompt_characters = 5_000
-        max_completion_tokens = 400
+        # GPT-OSS completion tokens include reasoning tokens as well as visible text.
+        completion_budgets = [500, 900, 550, 900]
         prompt_sizes = [
             len(system_message) + len(part["user_message"])
             for part in parts
@@ -1038,11 +1041,11 @@ def generate_stakeholder_brief(request: StakeholderBriefRequest):
         oversized = [
             size for size in prompt_sizes if size > max_prompt_characters
         ]
-        estimated_reserved_tokens = sum(
-            int(math.ceil(size / 2.5)) + max_completion_tokens
-            for size in prompt_sizes
+        estimated_prompt_tokens = sum(
+            int(math.ceil(size / 3.0)) for size in prompt_sizes
         )
-        max_estimated_reserved_tokens = 7_800
+        estimated_reserved_tokens = estimated_prompt_tokens + sum(completion_budgets) + 200
+        max_estimated_reserved_tokens = 7_600
         if oversized or estimated_reserved_tokens > max_estimated_reserved_tokens:
             raise HTTPException(
                 status_code=413,
@@ -1061,8 +1064,8 @@ def generate_stakeholder_brief(request: StakeholderBriefRequest):
                     "estimated_reserved_tokens": estimated_reserved_tokens,
                     "maximum_estimated_reserved_tokens": max_estimated_reserved_tokens,
                     "action": (
-                        "The report is split into four bounded calls. Reduce the requested focus or "
-                        "inspect the compact evidence fields before retrying; no Groq call was made."
+                        "The report uses four bounded calls with section-specific completion budgets. "
+                        "Reduce the requested focus or compact the evidence; no Groq call was made."
                     ),
                 },
             )
@@ -1070,6 +1073,9 @@ def generate_stakeholder_brief(request: StakeholderBriefRequest):
         client = Groq(api_key=api_key, timeout=30.0, max_retries=0)
         generated_sections = []
         usage_by_part = []
+        completion_status = []
+        actual_total_tokens = 0
+        minimum_words = [45, 100, 45, 100]
         for index, part in enumerate(parts, start=1):
             request_options = {}
             if model.startswith("openai/gpt-oss-"):
@@ -1081,17 +1087,45 @@ def generate_stakeholder_brief(request: StakeholderBriefRequest):
                     {"role": "user", "content": part["user_message"]},
                 ],
                 temperature=0.2,
-                max_completion_tokens=max_completion_tokens,
+                max_completion_tokens=completion_budgets[index - 1],
                 **request_options,
             )
-            content = completion.choices[0].message.content or ""
+            choice = completion.choices[0]
+            content = choice.message.content or ""
+            finish_reason = getattr(choice, "finish_reason", None)
+            if finish_reason == "length":
+                raise RuntimeError(
+                    f"Groq truncated stakeholder section {index} at its "
+                    f"{completion_budgets[index - 1]}-token completion budget."
+                )
+            if finish_reason not in (None, "stop"):
+                raise RuntimeError(
+                    f"Groq ended stakeholder section {index} unexpectedly: {finish_reason}."
+                )
+            word_count = len(content.split())
+            if word_count < minimum_words[index - 1]:
+                raise RuntimeError(
+                    f"Stakeholder section {index} is incomplete: "
+                    f"{word_count} words; expected at least {minimum_words[index - 1]}."
+                )
             if not content.strip():
                 raise RuntimeError(f"Groq returned an empty section for part {index}.")
             generated_sections.append(content.strip())
+            completion_status.append({
+                "section": index,
+                "finish_reason": finish_reason or "unspecified",
+                "completion_budget": completion_budgets[index - 1],
+                "word_count": word_count,
+            })
             usage = getattr(completion, "usage", None)
-            usage_by_part.append(
-                usage.model_dump() if usage is not None else None
-            )
+            usage_data = usage.model_dump() if usage is not None else {}
+            usage_by_part.append(usage_data)
+            actual_total_tokens += int(usage_data.get("total_tokens", 0) or 0)
+            if actual_total_tokens > 7_800:
+                raise RuntimeError(
+                    "Stakeholder brief exceeded the 7,800-token per-run safety budget; "
+                    "report publication was blocked."
+                )
 
         brief = (
             "# FreshRetailNet Demand Intelligence — Stakeholder Report\n\n"
@@ -1115,6 +1149,8 @@ def generate_stakeholder_brief(request: StakeholderBriefRequest):
             "parts": usage_by_part,
             "totals": usage_totals,
             "estimated_reserved_tokens": estimated_reserved_tokens,
+            "actual_total_tokens": actual_total_tokens,
+            "completion_budgets": completion_budgets,
         }
         return {
             "brief_markdown": brief,
@@ -1124,6 +1160,7 @@ def generate_stakeholder_brief(request: StakeholderBriefRequest):
             "source_artifacts": sources,
             "missing_source_artifacts": missing,
             "usage": usage_summary,
+            "completion_status": completion_status,
             "disclaimer": (
                 "AI-generated explanation of published research. Verify source metrics "
                 "and approve decisions with the responsible operational owner."

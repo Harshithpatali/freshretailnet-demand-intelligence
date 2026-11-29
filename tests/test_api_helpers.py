@@ -495,10 +495,10 @@ def test_stakeholder_brief_generates_four_sections_and_combines_them(monkeypatch
 
     calls = []
     contents = [
-        "Inventory service outcomes explained.",
-        "Inventory constraints and distributions explained.",
-        "Forecast model comparisons explained.",
-        "Bootstrap, ablation and experiment decisions explained.",
+        "Inventory service outcomes explained. The evaluation population covers the stated period and uses separate calibration and evaluation windows. Target fill is the requested service level, expected fill is the model expectation, and empirical fill is what the simulation achieved. Cycle service level measures the share of cycles without a stockout. The observed result remains below target, so this scenario is not ready for operational promotion. Simulated costs are assumptions rather than realized savings.",
+        "Capacity findings: replenishment utilisation describes the share of available replenishment capacity consumed, while storage utilisation describes occupied storage relative to capacity. Percentiles show how pressure varies across stores; the upper tail matters because a small group of constrained stores can drive shortages. Distribution diagnostics: median MAE measures typical absolute forecast error, pinball loss evaluates quantile forecasts, central-80 coverage measures how often outcomes fall inside the interval, and interval width measures uncertainty. Compare candidate distributions on both calibration and coverage. Operations should validate capacity inputs and run a later-window pilot with a pre-agreed fill-rate threshold and a documented exception process.",
+        "MAE is average absolute forecast error, RMSE penalises large errors, WAPE scales total absolute error by total observed sales, and signed bias shows systematic over- or under-forecasting. Compare the baseline with the strongest rolling and final-period challengers. Fourier and STL capture calendar seasonality and trend, spectral features describe repeating frequencies, wavelets add localised time-scale information, residual correction learns baseline errors, and an ensemble combines validation-selected predictions. Lower errors are preferable, while bias should remain near zero. The evaluation week was previously used and is not an untouched holdout.",
+        "Statistical evidence: paired cluster-bootstrap intervals quantify uncertainty in challenger improvements. A 95% interval crossing zero does not establish a reliable gain. The direct wavelet-versus-spectral ablation is the relevant test of incremental wavelet value; ensemble weights describe the selected contribution of each candidate, while effective model count indicates whether the ensemble is genuinely diversified. Decisions: retain the baseline where evidence is inconclusive, and treat promising challengers as research candidates. The forecasting owner should run an untouched later temporal holdout and require consistent improvements across folds. The inventory owner should validate replenishment capacity and distribution calibration against operational observations. The analytics owner should repeat the ablation with a pre-registered metric and confidence interval. Keep FreshRetailNet-LT inventory results separate from FreshRetailNet-50K forecast results.",
     ]
 
     class FakeCompletions:
@@ -513,7 +513,7 @@ def test_stakeholder_brief_generates_four_sections_and_combines_them(monkeypatch
                 }
             )
             return SimpleNamespace(
-                choices=[SimpleNamespace(message=SimpleNamespace(content=content))],
+                choices=[SimpleNamespace(message=SimpleNamespace(content=content), finish_reason="stop")],
                 usage=usage,
             )
 
@@ -532,11 +532,15 @@ def test_stakeholder_brief_generates_four_sections_and_combines_them(monkeypatch
     assert "FreshRetailNet-LT" in calls[1]["messages"][1]["content"]
     assert "FreshRetailNet-50K" in calls[2]["messages"][1]["content"]
     assert "FreshRetailNet-50K" in calls[3]["messages"][1]["content"]
-    assert all(call["max_completion_tokens"] == 400 for call in calls)
+    assert [call["max_completion_tokens"] for call in calls] == [500, 900, 550, 900]
+    assert all(call["reasoning_effort"] == "low" for call in calls)
+    assert result["completion_status"][1]["word_count"] >= 100
+    assert result["completion_status"][3]["word_count"] >= 100
     for content in contents:
         assert content in result["brief_markdown"]
     assert result["generation_strategy"] == "four_part_groq"
     assert result["usage"]["totals"]["total_tokens"] == 1200
+    assert result["usage"]["completion_budgets"] == [500, 900, 550, 900]
 
 
 
