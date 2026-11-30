@@ -221,7 +221,7 @@ def _later_holdout_frame(start="2024-07-03", days=3):
             rows.append({
                 "store_id": store, "product_id": product, "dt": date.strftime("%Y-%m-%d"),
                 "sale_amount": 1.0, "hours_sale": [0.0] * 24,
-                "hours_stock_status": [0] * 24,
+                "hours_stock_status": [0] * 24, "stock_hour6_22_cnt": 0,
             })
     return pl.DataFrame(rows)
 

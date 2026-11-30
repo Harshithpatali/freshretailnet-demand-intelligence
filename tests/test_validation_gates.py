@@ -21,7 +21,7 @@ def make_later_frame(start="2024-07-03", days=14, series=3):
     dates = [(start_date + timedelta(days=offset)).isoformat() for offset in range(days)]
     rows = [
         {"store_id": f"s{idx}", "product_id": "p1", "dt": date, "sale_amount": 1.0,
-         "hours_sale": [0.0] * 24, "hours_stock_status": [0] * 24}
+         "hours_sale": [0.0] * 24, "hours_stock_status": [0] * 24, "stock_hour6_22_cnt": 0}
         for idx in range(series) for date in dates
     ]
     return pl.DataFrame(rows)
