@@ -212,6 +212,7 @@ def main():
         series_partials = []
         store_partials = []
         global_partials = []
+        train_reconciliation_rows = 0
         series_keys = ["store_id", "product_id", "day_of_week", "hour_of_day"]
         store_keys = ["store_id", "day_of_week", "hour_of_day"]
         global_keys = ["day_of_week", "hour_of_day"]
@@ -230,6 +231,28 @@ def main():
             hourly = expand(daily_batch)
             if hourly.filter(~pl.col("stock_status").is_in([0, 1])).height:
                 raise RuntimeError("Training batch contains stock-status values outside 0/1")
+            if hourly.group_by(["store_id", "product_id", "dt"]).len().filter(
+                pl.col("len") != 24
+            ).height:
+                raise RuntimeError("Training batch contains rows without exactly 24 hourly slots")
+            train_derived = (
+                hourly.group_by(["store_id", "product_id", "dt"])
+                .agg(
+                    (
+                        (pl.col("stock_status") == 1)
+                        & pl.col("hour_of_day").is_between(6, 21)
+                    ).sum().alias("_derived"),
+                    pl.col("stock_hour6_22_cnt").first().alias("_source"),
+                )
+            )
+            train_mismatch = train_derived.filter(pl.col("_derived") != pl.col("_source"))
+            if train_mismatch.height:
+                raise RuntimeError(
+                    "Training stock-status coding does not reconcile to "
+                    f"stock_hour6_22_cnt in {train_mismatch.height:,} rows; "
+                    f"examples={train_mismatch.head(3).to_dicts()}"
+                )
+            train_reconciliation_rows += train_derived.height
             available = hourly.filter(pl.col("stock_status") == 0)
             for keys, target in (
                 (series_keys, series_partials),
@@ -476,8 +499,9 @@ def main():
             "stock_status_encoding_reconciliation": {
                 "encoding": configuration["stock_status_encoding"],
                 "validated_against": "stock_hour6_22_cnt",
+                "reconciled_training_daily_rows": train_reconciliation_rows,
                 "reconciled_evaluation_daily_rows": reconciliation_rows,
-                "result": "all evaluation daily rows reconciled exactly",
+                "result": "all training and evaluation daily rows reconciled exactly",
             },
             "reference_split": "raw/train.parquet, in-stock hourly observations only",
             "evaluation_split": "raw/eval.parquet",
