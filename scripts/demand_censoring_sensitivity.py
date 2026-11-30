@@ -542,6 +542,7 @@ def main():
         daily.to_csv(daily_path, index=False)
         bucket_summary.to_csv(bucket_path, index=False)
         validation.to_csv(validation_path, index=False)
+        summary_path.write_text(json.dumps(summary, indent=2, default=str))
         print("Prepared outputs; beginning verified R2 publication", flush=True)
         uploads = [
             (daily_path, output_keys[0], "text/csv"),
