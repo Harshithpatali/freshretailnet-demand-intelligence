@@ -50,6 +50,74 @@ def exposure_bucket(values: pd.Series) -> pd.Series:
     )
 
 
+def build_hierarchical_hourly_rates(train_hourly, series_prior_hours=28.0, store_prior_hours=56.0):
+    """Fit weekday-hour in-stock rates with hierarchical shrinkage, using training data only."""
+    import polars as pl
+
+    available = train_hourly.filter(pl.col("stock_status") == 0)
+    keys = ["day_of_week", "hour_of_day"]
+    series = available.group_by(["store_id", "product_id", *keys]).agg(
+        pl.col("hourly_sales").mean().alias("series_hour_rate"),
+        pl.len().alias("series_rate_n"),
+    )
+    store = available.group_by(["store_id", *keys]).agg(
+        pl.col("hourly_sales").mean().alias("store_hour_rate"),
+        pl.len().alias("store_rate_n"),
+    )
+    global_rates = available.group_by(keys).agg(
+        pl.col("hourly_sales").mean().alias("global_hour_rate")
+    )
+    return series, store, global_rates, float(series_prior_hours), float(store_prior_hours)
+
+
+def score_hourly_with_rates(hourly, tables):
+    """Apply frozen historical rates to scored rows; no target-hour sales enter the estimate."""
+    import polars as pl
+
+    series, store, global_rates, series_prior, store_prior = tables
+    scored = (
+        hourly.join(series, on=["store_id", "product_id", "day_of_week", "hour_of_day"], how="left")
+        .join(store, on=["store_id", "day_of_week", "hour_of_day"], how="left")
+        .join(global_rates, on=["day_of_week", "hour_of_day"], how="left")
+        .with_columns([
+            (pl.col("series_rate_n").fill_null(0) /
+             (pl.col("series_rate_n").fill_null(0) + series_prior)).alias("_series_weight"),
+            (pl.col("store_rate_n").fill_null(0) /
+             (pl.col("store_rate_n").fill_null(0) + store_prior)).alias("_store_weight"),
+        ])
+        .with_columns(
+            pl.when(pl.col("store_hour_rate").is_not_null())
+            .then(
+                pl.col("_store_weight") * pl.col("store_hour_rate")
+                + (1.0 - pl.col("_store_weight")) * pl.col("global_hour_rate").fill_null(0.0)
+            )
+            .otherwise(pl.col("global_hour_rate").fill_null(0.0))
+            .alias("_store_shrunk_rate")
+        )
+        .with_columns([
+            pl.when(pl.col("series_hour_rate").is_not_null())
+            .then(
+                pl.col("_series_weight") * pl.col("series_hour_rate")
+                + (1.0 - pl.col("_series_weight")) * pl.col("_store_shrunk_rate")
+            )
+            .otherwise(pl.col("_store_shrunk_rate"))
+            .alias("hour_rate"),
+            (
+                pl.col("series_hour_rate").is_null()
+                & pl.col("store_hour_rate").is_null()
+                & pl.col("global_hour_rate").is_not_null()
+            ).alias("global_fallback"),
+        ])
+        .with_columns(
+            pl.when(pl.col("stock_status") == 1)
+            .then(pl.col("hour_rate"))
+            .otherwise(0.0)
+            .alias("expected_lost_sales_hour")
+        )
+    )
+    return scored.drop(["_series_weight", "_store_weight", "_store_shrunk_rate"])
+
+
 def r2_client():
     required = ("R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY")
     missing = [key for key in required if not os.getenv(key)]
@@ -101,6 +169,7 @@ def main():
                     pl.col("hour_of_day").cast(pl.Int16),
                     pl.col("stock_status").cast(pl.Int8),
                     pl.col("hourly_sales").cast(pl.Float64),
+                    pl.col("dt").str.to_date(strict=False).dt.weekday().alias("day_of_week"),
                 )
             )
 
@@ -135,31 +204,9 @@ def main():
         verify_status_encoding(train_hourly, "train")
         verify_status_encoding(eval_hourly, "evaluation")
 
-        # Store-product-hour rates are fitted from train only.
-        series_rates = (
-            train_hourly.filter(pl.col("stock_status") == 0)
-            .group_by(["store_id", "product_id", "hour_of_day"])
-            .agg(pl.col("hourly_sales").mean().alias("series_hour_rate"))
-        )
-        global_rates = (
-            train_hourly.filter(pl.col("stock_status") == 0)
-            .group_by("hour_of_day")
-            .agg(pl.col("hourly_sales").mean().alias("global_hour_rate"))
-        )
-        scored = (
-            eval_hourly.join(series_rates, on=["store_id", "product_id", "hour_of_day"], how="left")
-            .join(global_rates, on="hour_of_day", how="left")
-            .with_columns([
-                pl.coalesce(["series_hour_rate", "global_hour_rate", pl.lit(0.0)]).alias("hour_rate"),
-                (pl.col("series_hour_rate").is_null() & pl.col("global_hour_rate").is_not_null()).alias("global_fallback"),
-            ])
-            .with_columns(
-                pl.when(pl.col("stock_status") == 1)
-                .then(pl.col("hour_rate"))
-                .otherwise(0.0)
-                .alias("expected_lost_sales_hour")
-            )
-        )
+        # Fit weekday-hour rates from training in-stock slots only.
+        rate_tables = build_hierarchical_hourly_rates(train_hourly)
+        scored = score_hourly_with_rates(eval_hourly, rate_tables)
         # Out-of-time pseudo-censoring validation. Treat later evaluation
         # hours labelled in-stock as if sales had been hidden, predict them
         # with training-only rates, and compare predictions to observed sales.
@@ -254,7 +301,11 @@ def main():
         configuration = {
             "stock_status_encoding": {"0": "available", "1": "out_of_stock"},
             "encoding_validation": "status code 1 count in hourly indices 6..21 reconciled exactly to stock_hour6_22_cnt",
-            "rate_estimator": "training-only mean hourly sales by store-product-hour with global-hour fallback",
+            "rate_estimator": (
+                "training-only hierarchical weekday-hour means; store-product rates shrink "
+                "toward store rates with 28 prior observations, and store rates shrink toward "
+                "global weekday-hour rates with 56 prior observations"
+            ),
             "pseudo_censoring_validation": "out-of-time evaluation hours known to be in stock",
             "sensitivity_multipliers": {"lower": 0.5, "central": 1.0, "upper": 1.5},
         }
