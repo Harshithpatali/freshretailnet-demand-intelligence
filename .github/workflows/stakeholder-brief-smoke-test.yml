@@ -41,8 +41,8 @@ jobs:
       R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
       R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
       R2_BUCKET: ${{ secrets.R2_BUCKET }}
-      STAKEHOLDER_AUDIENCE: ${{ inputs.audience || 'Executive leadership' }}
-      STAKEHOLDER_FOCUS: ${{ inputs.focus || 'Explain the inventory service gap, forecast model comparisons, uncertainty experiments and next decisions.' }}
+      STAKEHOLDER_AUDIENCE: ${{ inputs.audience || 'Data science / analytics' }}
+      STAKEHOLDER_FOCUS: ${{ inputs.focus || 'Explain the service-level gap, replenishment bottleneck, forecast research findings and the next validation decisions.' }}
     steps:
       - name: Check out repository
         uses: actions/checkout@v4

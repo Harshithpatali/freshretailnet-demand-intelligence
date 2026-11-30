@@ -1034,7 +1034,7 @@ def generate_stakeholder_brief(request: StakeholderBriefRequest):
         max_prompt_characters = 5_000
         # GPT-OSS completion tokens include reasoning tokens as well as visible text.
         # Longer analysis sections need more room; the short sections remain bounded.
-        completion_budgets = [500, 900, 500, 900]
+        completion_budgets = [500, 800, 900, 700]
         prompt_sizes = [
             len(system_message) + len(part["user_message"])
             for part in parts
