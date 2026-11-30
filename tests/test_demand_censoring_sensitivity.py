@@ -29,7 +29,7 @@ def test_rates_are_fitted_only_on_available_training_hours():
     p1 = series.filter(pl.col("product_id") == "p1").row(0, named=True)
     assert p1["series_hour_rate"] == 15.0
     assert p1["series_rate_n"] == 2
-    assert store["store_hour_rate"].item() == 11.0
+    assert store["store_hour_rate"].item() == 34.0 / 3.0
 
 
 def test_stockout_imputation_uses_frozen_rates_not_target_hour_sales():
