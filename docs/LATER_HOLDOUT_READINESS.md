@@ -23,7 +23,7 @@ The readiness gate also requires:
 - at least 14 contiguous daily dates (to include seven-day replenishment arrivals and a post-arrival observation period);
 - no duplicate store-product-date rows;
 - at least 95% of the benchmark store-product population;
-- compatible hourly arrays and status encoding.
+- exactly 24 sales/status slots per row, binary stock-status values, and an exact reconciliation between status code `1` in hours 6–21 and `stock_hour6_22_cnt`.
 
 The snapshot should be obtained independently, have a documented extraction timestamp and source/version, and must not be used for model or calibration tuning. Do not fill missing future observations with synthetic records.
 

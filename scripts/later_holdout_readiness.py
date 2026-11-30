@@ -24,7 +24,10 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from scripts.artifact_provenance import build_provenance, upload_versioned_artifact
 
-REQUIRED = {"store_id", "product_id", "dt", "sale_amount", "hours_sale", "hours_stock_status"}
+REQUIRED = {
+    "store_id", "product_id", "dt", "sale_amount", "hours_sale",
+    "hours_stock_status", "stock_hour6_22_cnt",
+}
 MIN_HOLDOUT_DAYS = 14
 MIN_SERIES_COVERAGE_PCT = 95.0
 
@@ -33,7 +36,55 @@ def validate_later_holdout(base_eval_max: str, base_series: int, later: pl.DataF
     missing = REQUIRED - set(later.columns)
     if missing:
         raise ValueError(f"Later holdout missing required columns: {sorted(missing)}")
-    dates = sorted(later.select(pl.col("dt").str.to_date(strict=False).unique()).to_series().to_list())
+    parsed_dates = later.select(pl.col("dt").str.to_date(strict=False).alias("_parsed_date"))
+    if parsed_dates["_parsed_date"].null_count():
+        raise ValueError("Later holdout contains unparseable or null dates")
+    dates = sorted(parsed_dates["_parsed_date"].unique().to_list())
+    invalid_lengths = later.filter(
+        (pl.col("hours_sale").list.len() != 24)
+        | (pl.col("hours_stock_status").list.len() != 24)
+    ).height
+    if invalid_lengths:
+        raise ValueError(
+            f"Later holdout has {invalid_lengths:,} rows without matching 24-hour sales/status arrays"
+        )
+    invalid_status = later.filter(
+        pl.col("hours_stock_status").list.eval(
+            ~pl.element().is_in([0, 1])
+        ).list.any()
+    ).height
+    if invalid_status:
+        raise ValueError(
+            f"Later holdout has {invalid_status:,} rows with non-binary stock-status values"
+        )
+    derived_stockout_hours = (
+        later.select(
+            "store_id", "product_id", "dt", "stock_hour6_22_cnt",
+            pl.col("hours_stock_status").alias("_status"),
+        )
+        .with_columns(pl.int_ranges(0, 24).alias("_hour"))
+        .explode(["_status", "_hour"])
+        .filter(
+            pl.col("_hour").is_between(6, 21)
+            & (pl.col("_status") == 1)
+        )
+        .group_by(["store_id", "product_id", "dt"])
+        .agg(pl.len().alias("_derived_stockout_hours"))
+    )
+    mismatched_counts = (
+        later.select("store_id", "product_id", "dt", "stock_hour6_22_cnt")
+        .join(derived_stockout_hours, on=["store_id", "product_id", "dt"], how="left")
+        .filter(
+            pl.col("stock_hour6_22_cnt")
+            != pl.col("_derived_stockout_hours").fill_null(0)
+        )
+        .height
+    )
+    if mismatched_counts:
+        raise ValueError(
+            f"Later holdout stock-status arrays fail reconciliation with "
+            f"stock_hour6_22_cnt for {mismatched_counts:,} rows"
+        )
     latest_base = datetime.strptime(base_eval_max, "%Y-%m-%d").date()
     if dates and dates[0] <= latest_base:
         raise ValueError(
