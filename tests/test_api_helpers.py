@@ -416,10 +416,10 @@ def test_compacted_stakeholder_evidence_omits_fold_level_payloads_and_limits_seg
     assert len(parts) == 4
     assert all(len(api._stakeholder_system_prompt()) + len(part["user_message"]) < 5000 for part in parts)
     estimated_reserved_tokens = sum(
-        int(__import__("math").ceil((len(api._stakeholder_system_prompt()) + len(part["user_message"])) / 2.8))
+        int(__import__("math").ceil((len(api._stakeholder_system_prompt()) + len(part["user_message"])) / 3.2))
         for part in parts
     )
-    assert estimated_reserved_tokens + sum([250, 800, 250, 800]) + 200 < 7600
+    assert estimated_reserved_tokens + sum([500, 900, 500, 900]) + 200 < 7600
     assert all(len(part["user_message"]) < 5000 for part in parts)
     assert len(parts[0]["user_message"]) < 3000
     assert len(parts[1]["user_message"]) < 3000
@@ -532,7 +532,7 @@ def test_stakeholder_brief_generates_four_sections_and_combines_them(monkeypatch
     assert "FreshRetailNet-LT" in calls[1]["messages"][1]["content"]
     assert "FreshRetailNet-50K" in calls[2]["messages"][1]["content"]
     assert "FreshRetailNet-50K" in calls[3]["messages"][1]["content"]
-    assert [call["max_completion_tokens"] for call in calls] == [250, 800, 250, 800]
+    assert [call["max_completion_tokens"] for call in calls] == [500, 900, 500, 900]
     assert all(call["reasoning_effort"] == "low" for call in calls)
     assert result["completion_status"][1]["word_count"] >= 80
     assert result["completion_status"][3]["word_count"] >= 100
@@ -540,7 +540,7 @@ def test_stakeholder_brief_generates_four_sections_and_combines_them(monkeypatch
         assert content in result["brief_markdown"]
     assert result["generation_strategy"] == "four_part_groq"
     assert result["usage"]["totals"]["total_tokens"] == 1200
-    assert result["usage"]["completion_budgets"] == [250, 800, 250, 800]
+    assert result["usage"]["completion_budgets"] == [500, 900, 500, 900]
 
 
 
@@ -681,7 +681,7 @@ def test_stakeholder_compact_snapshot_stays_well_below_free_tier_prompt_budget()
     assert len(parts) == 4
     assert all(len(api._stakeholder_system_prompt()) + len(part["user_message"]) < 5000 for part in parts)
     estimated_reserved_tokens = sum(
-        int(__import__("math").ceil((len(api._stakeholder_system_prompt()) + len(part["user_message"])) / 2.8))
+        int(__import__("math").ceil((len(api._stakeholder_system_prompt()) + len(part["user_message"])) / 3.2))
         for part in parts
     )
-    assert estimated_reserved_tokens + sum([250, 800, 250, 800]) + 200 < 7600
+    assert estimated_reserved_tokens + sum([500, 900, 500, 900]) + 200 < 7600
