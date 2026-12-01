@@ -347,6 +347,7 @@ Additional technical details and experiment records are maintained in the reposi
 - [Validation backlog and promotion status](docs/VALIDATION_BACKLOG_STATUS.md)
 - [Validation and monitoring](docs/VALIDATION_AND_MONITORING.md)
 - [Advanced inventory and forecasting research](docs/ADVANCED_INVENTORY_AND_FORECAST_RESEARCH.md)
+- [FreshRetailNet-LT external temporal validation and inventory results](docs/FRESHRETAILNET_LT_VALIDATION.md)
 - [Later holdout readiness](docs/LATER_HOLDOUT_READINESS.md)
 - [Synthetic small-data demonstration](docs/SMALL_DATA_DEMO.md)
 - [Experiment results](docs/results/)
