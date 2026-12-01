@@ -18,6 +18,63 @@ The ingestion workflow verified file checksums and R2 uploads:
 
 The evaluation split is chronological and strictly later than the training split. The source's official labeled test spans seven days; that alone is too short to assess a seven-day replenishment cycle after arrival.
 
+## Verified source data and compatibility audit
+
+The pinned public source has the same 19 fields and store-product-date grain as the original FreshRetailNet schema. No synthetic reconstruction or guessed field mapping is needed. The original Parquet files are preserved in R2 under:
+
+- `external/freshretailnet-lt/v1.0/train.parquet`
+- `external/freshretailnet-lt/v1.0/eval.parquet`
+- `external/freshretailnet-lt/v1.0/ingestion_manifest.json`
+
+The ingestion audit checks all top-level null counts, null list elements, finite sales values, 24-element hourly arrays, binary hourly stock-status values, duplicate store-product-date keys, and stock-hour count reconciliation. It treats `stock_hour6_22_cnt` as the count of out-of-stock status values in hourly array positions 6 through 21 (16 operating-hour slots), and fails if the count does not reconcile. Daily and hourly normalized sales reconciliation is reported without altering source values. The manifest records missingness for every field; required identifiers, dates, sales targets, stock counts and hourly arrays must be non-null.
+
+The source's sales values are globally normalized quantities, not raw physical units or revenue. The stock flags describe hourly out-of-stock status; they do not provide observed on-hand quantities, supplier receipts or purchase orders.
+
+The separately considered Mendeley dataset, [Retail Transactions and Stocks Data](https://data.mendeley.com/datasets/27x8mjm8k4/1), was not used. Its published description exposes daily sales and on-hand stock, but not the 24-slot hourly sales/status arrays required by this project's validation schema. Mapping it into those fields would invent unavailable information.
+
+## Completed rolling evaluation results
+
+Successful GitHub Actions run: [run 46132777914](https://github.com/Harshithpatali/freshretailnet-demand-intelligence/actions/runs/46132777914).
+
+The rolling experiment selected 3,000 store-product series from the 10,000-series official evaluation population using a deterministic SHA-256 ranking. It produced five chronological 14-day test folds and evaluated horizons 1, 7 and 14 days over 70 target dates (2025-05-12 through 2025-07-20). Metrics below compare the calibrated validation-gated specialist with the current LightGBM baseline on the same external cohort.
+
+| Horizon | Baseline MAE | Calibrated MAE | Baseline RMSE | Calibrated RMSE | Baseline WAPE | Calibrated WAPE |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1 day | 0.5123 | 0.5133 | 0.8103 | 0.8110 | 31.4408% | 31.5034% |
+| 7 days | 0.5608 | 0.5613 | 0.8706 | 0.8690 | 34.2189% | 34.2468% |
+| 14 days | 0.6010 | 0.6015 | 0.9201 | 0.9179 | 36.4692% | 36.4996% |
+
+Paired 500-replicate store-product cluster-bootstrap results:
+
+| Horizon | Metric | Challenger improvement | 95% interval |
+|---:|---|---:|---:|
+| 1 day | MAE | -0.199% | [-0.243%, -0.149%] |
+| 1 day | RMSE | -0.087% | [-0.138%, -0.033%] |
+| 1 day | WAPE | -0.0626 pp | [-0.0764, -0.0469] pp |
+| 7 days | MAE | -8.159% | [-17.393%, 1.031%] |
+| 7 days | RMSE | +0.185% | [0.053%, 0.322%] |
+| 7 days | WAPE | -0.0279 pp | [-0.0595, 0.0036] pp |
+| 14 days | MAE | -8.339% | [-19.725%, 4.317%] |
+| 14 days | RMSE | +0.240% | [0.097%, 0.385%] |
+| 14 days | WAPE | -0.0304 pp | [-0.0713, 0.0158] pp |
+
+Positive error improvement favours the challenger. The challenger is worse on all reported point estimates except RMSE at 7 and 14 days; those RMSE gains are small. The 7- and 14-day MAE and WAPE intervals cross zero. The 1-day MAE, RMSE and WAPE intervals exclude zero in the unfavourable direction. **Do not promote the challenger from these results.** Bootstrap intervals quantify cross-sectional store-product uncertainty conditional on the selected temporal windows; they do not quantify uncertainty across future time periods.
+
+## Inventory simulation
+
+The 70-day H1 prediction window covered 2025-05-12 through 2025-07-20. Of 3,000 selected series, 2,613 (87.1%) had a complete continuous 70-day prediction history and were included; 387 incomplete series were excluded.
+
+Under the explicitly illustrative assumptions (initial stock 0, holding cost 0.05 per unit-day, shortage penalty 2.0 per unit, ordering cost 5.0 per order), simulated fill rates were:
+
+- 7-day lead / 1-day review / unconstrained: 84.47% baseline versus 84.13% calibrated.
+- 7-day lead / 7-day review / 14-day capacity / 7-day order cap / pack size 6: 66.98% baseline versus 66.70% calibrated.
+
+These are policy simulations on normalized observed-sales proxies, not measured retailer savings or actual service levels. The source does not identify latent demand, actual starting inventory, procurement cost, supplier lead-time distributions, expiry or spoilage.
+
+## Interpretation and promotion gate
+
+FreshRetailNet-LT is a separate external cohort. This is an external rolling evaluation with models trained and selected within that dataset's chronological folds; it is **not** a frozen-model test on the original FreshRetailNet-50K store-product population. Its official labeled evaluation split is only seven days (2025-07-14 to 2025-07-20), so it also does not independently establish a full 14-day post-arrival holdout for a seven-day replenishment policy. Keep these results separate from original FreshRetailNet-50K metrics and do not claim same-population later-holdout validation.
+
 ## Current external experiment
 
 Workflow: [FreshRetailNet-LT External Temporal and Inventory Validation](https://github.com/Harshithpatali/freshretailnet-demand-intelligence/actions/workflows/freshretailnet-lt-validation.yml)
