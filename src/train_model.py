@@ -11,6 +11,7 @@ import pandas as pd
 import polars as pl
 from botocore.config import Config
 from sklearn.metrics import mean_absolute_error, mean_squared_error
+from scripts.feature_availability_audit import DATASET_TARGET_DATE_FLAGS, target_calendar_feature_audit
 
 RAW = {"train": "raw/train.parquet", "eval": "raw/eval.parquet"}
 OUT = "model-artifacts"
@@ -69,7 +70,7 @@ def load_features_from_frame(df: pl.DataFrame) -> pl.DataFrame:
     # both are contemporaneous with the target and would leak the answer.
     excluded={"dt","date","sale_amount","hours_sale","hours_stock_status",
               "hourly_sales_sum","hourly_sales_mean","hourly_sales_peak","hourly_slots",
-              "stock_status_sum","stock_status_slots","stock_hour6_22_cnt"}
+              "stock_status_sum","stock_status_slots","stock_hour6_22_cnt", *DATASET_TARGET_DATE_FLAGS}
     features=[c for c in df.columns if c not in excluded]
     df=df.drop_nulls(subset=["sales_lag_1","sales_lag_7"])
     return df.select(["date","sale_amount"]+features)
@@ -95,6 +96,7 @@ def main():
         # Build lags on combined chronological history so eval uses train context.
         eval_dates=set(raw_frames["eval"].get_column("dt").unique().to_list())
         combined=pl.concat([raw_frames["train"],raw_frames["eval"]],how="vertical_relaxed")
+        calendar_availability_audit=target_calendar_feature_audit(combined.columns)
         all_features=load_features_from_frame(combined)
         eval_df=all_features.filter(pl.col("date").cast(pl.String).is_in(list(eval_dates)))
         train=all_features.filter(~pl.col("date").cast(pl.String).is_in(list(eval_dates)))
@@ -136,6 +138,7 @@ def main():
                  "rows":{"train":len(train_pd),"validation":len(valid_pd),"evaluation":len(eval_pd)},
                  "best_iteration":int(model.best_iteration),"features":feature_cols,
                  "categorical_features":cat_cols,
+                 "feature_availability_audit":calendar_availability_audit,
                  "target":"sale_amount",
                  "target_semantics":"Observed daily sales, not guaranteed uncensored demand.",
                  "stockout_note":"Current-day stock status and hourly sales are excluded from predictors; only lagged stock-status summaries are used. Stock-status coding semantics require source documentation before interpreting direction.",
