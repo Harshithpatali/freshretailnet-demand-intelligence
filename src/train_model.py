@@ -1,8 +1,12 @@
 """Train leakage-aware FreshRetailNet daily demand models and publish artifacts to R2."""
 from __future__ import annotations
-import json, os, tempfile, hashlib
+import json, os, tempfile, hashlib, sys
 from pathlib import Path
 from datetime import datetime, timezone
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 
 import boto3
 import lightgbm as lgb
