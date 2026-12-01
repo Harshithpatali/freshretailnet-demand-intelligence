@@ -273,9 +273,9 @@ def risk_decile_diagnostics(y,actual_exposure,probability,edges,lower,upper):
 def main():
     s3=client(); bucket=env("R2_BUCKET")
     with tempfile.TemporaryDirectory(prefix="frn-quantiles-") as td:
-        root=Path(td); raw={}
+        root=Path(td); raw={}; raw_paths={}
         for split,key in [("train","raw/train.parquet"),("eval","raw/eval.parquet")]:
-            f=root/f"{split}.parquet"; print(f"Downloading {key}"); s3.download_file(bucket,key,str(f)); raw[split]=pl.read_parquet(f)
+            f=root/f"{split}.parquet"; print(f"Downloading {key}"); s3.download_file(bucket,key,str(f)); raw[split]=pl.read_parquet(f); raw_paths[split]=f
         eval_dates=set(raw["eval"]["dt"].unique().to_list())
         combined=pl.concat([raw["train"],raw["eval"]],how="vertical_relaxed")
         calendar_availability_audit=target_calendar_feature_audit(combined.columns)
@@ -399,6 +399,30 @@ def main():
           "leakage_note":"Contemporaneous hourly sales and stock status are excluded from predictors. Historical stockout exposure is shifted by at least one day; current-day stock exposure is used only for post-hoc evaluation stratification.",
           "stockout_note":"Coverage by stockout exposure is descriptive, not causal. Confirm status encoding against dataset technical documentation.",
           "generated_at_utc":datetime.now(timezone.utc).isoformat()}
+        model_output_keys=[f"quantile-model-artifacts/{f.name}" for f in paths]
+        report_output_keys=[
+            "quantile-model-artifacts/quantile_metrics.json",
+            "quantile-model-artifacts/evaluation_quantile_predictions.csv",
+            "quantile-model-artifacts/quantile_model_manifest.json",
+        ]
+        provenance=build_provenance(
+            "Quantile Forecast Model Training",
+            {f"raw/{split}.parquet":path for split,path in raw_paths.items()},
+            str(ev.get_column("date").min()), str(ev.get_column("date").max()),
+            {
+                "validation_period":{"start":str(min(vd)),"end":str(max(vd))},
+                "evaluation_period":{"start":str(ev.get_column("date").min()),"end":str(ev.get_column("date").max())},
+                "quantiles":list(QUANTILES),
+                "features":feats,
+                "categorical_features":cats,
+                "best_iterations":{f"p{int(q*100)}":int(models[q].best_iteration) for q in QUANTILES},
+                "nominal_interval_coverage_pct":80.0,
+                "feature_availability_audit":calendar_availability_audit,
+                "target":"observed sale_amount",
+            },
+            model_output_keys+report_output_keys,
+        )
+        result["provenance"]=provenance
         mf=root/"quantile_metrics.json"; mf.write_text(json.dumps(result,indent=2,default=str))
         pf=root/"evaluation_quantile_predictions.csv"
         pd.DataFrame({"date":e["date"].astype(str),"store_id":e["store_id"],"product_id":e["product_id"],
@@ -414,9 +438,15 @@ def main():
         for f in paths+[mf,pf]:
             key=f"quantile-model-artifacts/{f.name}"
             typ="application/json" if f.suffix==".json" else "text/csv" if f.suffix==".csv" else "text/plain"
-            s3.upload_file(str(f),bucket,key,ExtraArgs={"ContentType":typ})
-            size=s3.head_object(Bucket=bucket,Key=key)["ContentLength"]
-            if size!=f.stat().st_size: raise RuntimeError(f"R2 verification failed: {key}")
-            print(f"Verified s3://{bucket}/{key} ({size:,} bytes)")
+            destinations=upload_versioned_artifact(s3,bucket,f,key,typ,provenance)
+            print(f"Published stable and immutable copies: {destinations[0]} ; {destinations[1]}")
+        manifest_path=root/"quantile_model_manifest.json"
+        manifest_path.write_text(json.dumps(provenance,indent=2,sort_keys=True,default=str))
+        destinations=upload_versioned_artifact(
+            s3,bucket,manifest_path,
+            "quantile-model-artifacts/quantile_model_manifest.json",
+            "application/json",provenance,
+        )
+        print(f"Published quantile provenance manifest: {destinations[0]} ; {destinations[1]}")
         print(json.dumps(result,indent=2,default=str))
 if __name__=="__main__": main()
