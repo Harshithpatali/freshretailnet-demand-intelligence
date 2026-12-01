@@ -89,8 +89,10 @@ The 70-day H1 inventory gate requires a contiguous global date range and at leas
 
 ## Status and interpretation
 
-The dataset ingestion step has succeeded and the files are checksum-verified in R2. The current rolling model workflow is still running; no external H7/H14 metric, confidence interval or inventory policy result should be claimed until the workflow completes and verifies its R2 outputs.
+The first end-to-end external validation run completed successfully: [GitHub Actions run 46132777914](https://github.com/Harshithpatali/freshretailnet-demand-intelligence/actions/runs/46132777914). It verified the source checksums and R2 uploads, completed the five-fold rolling forecasts, published paired cluster-bootstrap comparisons, and completed the 70-day inventory scenarios.
 
-The official July 14–20, 2025 labeled evaluation is part of this external dataset's later period. The rolling evaluation must be interpreted as an expanding-window historical simulation on a new dataset population, not as an independent test of the same 50,000 series from the original benchmark. Keep the original and external results separate.
+A stricter ingestion audit was added to `scripts/prepare_freshretailnet_lt_r2.py`. It now records top-level missing values for every field and nested-list nulls, checks 24 hourly values, binary status codes, finite sales, duplicate keys, and exact reconciliation of `stock_hour6_22_cnt` against hourly status positions 6..21. Its end-to-end rerun is [GitHub Actions run 46591133369](https://github.com/Harshithpatali/freshretailnet-demand-intelligence/actions/runs/46591133369). The download/checksum/R2-ingestion step and all evaluation-script compilation checks have passed; the rolling evaluation is still running. The final full-field missingness counts will be available in the R2 ingestion manifest after that run completes.
+
+The official July 14–20, 2025 labeled evaluation is part of this external dataset's later period. The rolling evaluation is an expanding-window historical simulation on a new dataset population, not an independent test of the same 50,000 series from the original benchmark. Keep the original and external results separate.
 
 All inventory costs, initial stock, capacity, MOQ and pack-size inputs remain illustrative assumptions. Observed sales can be stockout-censored; the simulation does not establish latent demand or measured operating savings.
