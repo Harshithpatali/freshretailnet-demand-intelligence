@@ -890,11 +890,15 @@ if active_page == "Dataset explorer":
             st.caption(f"Report generated (UTC): {eda['generated_at_utc']} · Includes both source splits")
         st.info(eda.get("source_semantics", "Observed-sales EDA is descriptive; sales can be censored by stock availability."))
 
-        overview_tab, feature_tab, relationship_tab, hourly_tab = st.tabs(
-            ["Dataset overview", "Explore every feature", "Relationships & patterns", "Hourly signals"]
+        eda_view = st.radio(
+            "EDA section",
+            ["Dataset overview", "Explore every feature", "Relationships & patterns", "Hourly signals"],
+            horizontal=True,
+            label_visibility="collapsed",
+            key="dataset_eda_section",
         )
 
-        with overview_tab:
+        if eda_view == "Dataset overview":
             st.markdown("#### Train and evaluation coverage")
             split_rows = []
             for name, summary in (("Train", train_summary), ("Evaluation", eval_summary)):
@@ -958,7 +962,7 @@ if active_page == "Dataset explorer":
                     "group": "Feature group", "kind": "Data type", "description": "Meaning",
                 }), 430)
 
-        with feature_tab:
+        if eda_view == "Explore every feature":
             catalog = eda.get("feature_catalog", [])
             if catalog:
                 by_label = {item["label"]: item["name"] for item in catalog}
@@ -1053,7 +1057,7 @@ if active_page == "Dataset explorer":
             else:
                 st.info("The feature catalog is not included in the published EDA report.")
 
-        with relationship_tab:
+        if eda_view == "Relationships & patterns":
             st.markdown("#### Numeric relationships")
             correlations = eda.get("correlations", {})
             corr_fields = correlations.get("fields", [])
@@ -1150,7 +1154,7 @@ if active_page == "Dataset explorer":
                 "and differences across discounts, weather or calendar groups are not causal effects."
             )
 
-        with hourly_tab:
+        if eda_view == "Hourly signals":
             st.markdown("#### Hourly observed-sales profile")
             hourly_sales = pd.DataFrame(eda.get("hourly_sales", []))
             if not hourly_sales.empty:
