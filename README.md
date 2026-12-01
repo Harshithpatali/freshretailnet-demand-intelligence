@@ -1,6 +1,10 @@
 # FreshRetailNet Demand Intelligence
 
-**An end-to-end retail demand forecasting and inventory decision-support system, from raw data to a deployed dashboard.**
+## Retail demand forecasting and inventory decision support
+
+FreshRetailNet Demand Intelligence is an end-to-end machine learning and analytics project for forecasting daily retail sales and evaluating inventory replenishment decisions. It combines a reproducible data-ingestion workflow, leakage-aware feature engineering, LightGBM forecasting, quantile prediction, inventory simulation, a FastAPI serving layer, and a Streamlit dashboard.
+
+The project is built around a practical retail question: **how can a retailer use historical sales patterns to make better replenishment decisions while understanding the uncertainty and limitations in the forecast?**
 
 [![Quality checks](https://github.com/Harshithpatali/freshretailnet-demand-intelligence/actions/workflows/app-quality.yml/badge.svg)](https://github.com/Harshithpatali/freshretailnet-demand-intelligence/actions/workflows/app-quality.yml)
 ![Python](https://img.shields.io/badge/Python-3.11-blue)
@@ -9,167 +13,354 @@
 ![Streamlit](https://img.shields.io/badge/Streamlit-dashboard-FF4B4B)
 ![Cloudflare R2](https://img.shields.io/badge/Cloudflare-R2-F38020)
 
-### 👉 **[Live dashboard](https://freshretailnet-demand-intelligence-v1.streamlit.app/)** · [Source code](https://github.com/Harshithpatali/freshretailnet-demand-intelligence)
+**Project links:** [Live dashboard](https://freshretailnet-demand-intelligence-v1.streamlit.app/) · [Source repository](https://github.com/Harshithpatali/freshretailnet-demand-intelligence)
 
-> The API runs on a free tier and may take a few seconds to wake on the first request.
+The API is hosted on a free service tier and may take additional time to respond after a period of inactivity while the service starts.
 
 ---
 
-## The problem
+## 1. Project overview
 
-Fresh-food retailers have to decide how much stock to order every day. Over-ordering means waste, and under-ordering means empty shelves. This project forecasts daily sales across 50K store–product series and turns those forecasts into inventory recommendations.
+Fresh-food retail operations involve a recurring trade-off between product availability and inventory waste. Ordering too much can increase holding costs and spoilage; ordering too little can result in stockouts and missed sales.
 
-## Headline results
+This project develops a forecasting and decision-support workflow using the [FreshRetailNet-50K dataset](https://huggingface.co/datasets/Dingdong-Inc/FreshRetailNet-50K). It focuses on daily observed-sales forecasting at store–product level and uses the resulting predictions as inputs to inventory-policy analysis.
 
-One-day-ahead forecast on a held-out evaluation week (26 June–2 July 2024, 350,000 rows), compared with a seasonal-naive baseline:
+The workflow covers:
 
-| Metric | LightGBM | Baseline | Improvement |
+1. Source-data ingestion and checksum verification.
+2. Data profiling and exploratory analysis.
+3. Chronological feature engineering designed to reduce temporal leakage.
+4. Point forecasting and probabilistic forecasting with LightGBM.
+5. Evaluation against a seasonal-naive benchmark.
+6. Inventory-policy simulation and replenishment optimization.
+7. Publication of model outputs and reports to Cloudflare R2.
+8. API-based delivery of results to an interactive Streamlit dashboard.
+
+The application is intended as a reproducible portfolio project and a technical demonstration. Simulated inventory outcomes should not be interpreted as measured savings from a live retail operation.
+
+## 2. Forecasting results
+
+### One-day-ahead evaluation
+
+The point-forecast model was evaluated on the held-out evaluation period from **26 June to 2 July 2024**, containing **350,000 evaluation rows**. Results are compared with a seasonal-naive lag-7 baseline.
+
+| Metric | LightGBM | Seasonal-naive baseline | Relative improvement |
 |---|---:|---:|---:|
-| **WAPE** | **32.42%** | 41.83% | **−22.5% relative** |
-| MAE | 0.387 | 0.499 | −22.5% |
-| RMSE | 0.679 | 0.836 | −18.8% |
+| **WAPE** | **32.42%** | 41.83% | **22.5% lower** |
+| MAE | 0.387 | 0.499 | 22.5% lower |
+| RMSE | 0.679 | 0.836 | 18.8% lower |
 
-Beyond point forecasts, the project also includes P10/P50/P90 quantile models (77.46% interval coverage against an 80% target), stockout diagnostics, inventory policy simulations and a service-level-constrained replenishment optimizer.
+The LightGBM model improves on the seasonal-naive benchmark across the reported error metrics. Its aggregate bias is approximately **−5.40%**, indicating a degree of under-forecasting that remains relevant when interpreting replenishment recommendations.
 
-## What I built
+### Quantile forecasting
 
-- **Data pipeline:** checksum-verified ingestion of the source data into private Cloudflare R2 storage, run through GitHub Actions.
-- **Leakage-aware feature engineering:** chronological lag and rolling features that exclude same-day sales and stock signals.
-- **Forecasting:** LightGBM point models plus calibrated quantile models for prediction intervals.
-- **Evaluation:** seasonal-naive benchmark, MAE, RMSE, WAPE, bias, pinball loss and interval coverage.
-- **Inventory analytics:** stockout diagnostics, policy simulations and a replenishment optimizer.
-- **Research experiments:** rolling demand-segment backtests, wavelet comparisons, monitoring and demand-censoring sensitivity analysis.
-- **Serving layer:** a read-only FastAPI service feeding a Streamlit dashboard, deployed on Render and Streamlit Community Cloud.
-- **Engineering quality:** offline regression tests with mocked storage, Ruff linting and CI on every push.
+In addition to point predictions, the project trains quantile models to estimate P10, P50 and P90 forecasts. These estimates provide a representation of forecast uncertainty that can be used when comparing inventory policies under different service-level assumptions.
 
-## Skills demonstrated
+The calibrated P10–P90 interval achieved **77.46% empirical coverage**, compared with an 80% nominal target. The observed coverage is below the target and is treated as an area for further calibration and validation, rather than as a completed result.
 
-| Area | Evidence in this repo |
-|---|---|
-| Machine learning | Gradient-boosted forecasting, quantile regression, interval calibration, benchmarking |
-| Time-series rigor | Chronological validation split, leakage prevention, backtesting |
-| Data engineering | Checksummed ingestion, object storage (R2), reproducible workflows |
-| MLOps / DevOps | GitHub Actions pipelines, CI quality gates, cloud deployment |
-| Backend | FastAPI service with typed, documented endpoints |
-| Analytics / product | Streamlit decision-support dashboard, inventory cost and service-level tradeoffs |
-| Testing | Offline pytest suite with mocked cloud dependencies |
-| Communication | Documented methods, limitations and validation plans |
+### Inventory analysis
 
-## Architecture
+Forecast outputs are also used in inventory-policy simulations and a service-level-constrained replenishment optimizer. The analysis considers trade-offs between simulated service levels and costs under configurable assumptions.
+
+In the reported simulation, the calibrated P90 policy achieved a higher fill rate than the baseline policy, but also incurred a higher simulated total cost under the assumptions used. These are model-based scenario results, not observed operational outcomes or verified financial savings.
+
+Detailed evaluation outputs and experiment reports are available in [docs/results/](docs/results/) and [the advanced inventory and forecast research notes](docs/ADVANCED_INVENTORY_AND_FORECAST_RESEARCH.md).
+
+---
+
+## 3. Methodology and implementation
+
+### Data ingestion and storage
+
+The source dataset is retrieved through a controlled ingestion workflow. Downloaded files are checksum-verified before being uploaded to a private Cloudflare R2 bucket. Raw data is kept outside the Git repository; the application and modelling workflows retrieve the required objects from R2.
+
+The expected raw-data object keys are:
+
+```text
+raw/train.parquet
+raw/eval.parquet
+```
+
+GitHub Actions is used to run reproducible ingestion and processing workflows. Storage credentials are supplied through environment variables or repository/service secrets and are not included in source control.
+
+### Exploratory data analysis
+
+The project includes dataset-level profiling and exploratory analysis for the source fields and store–product observations. The published analysis covers:
+
+- Dataset coverage, date ranges and store/product counts.
+- Missing values, distinct values and duplicate-key diagnostics.
+- Numeric feature distributions and categorical value frequencies.
+- Daily and hourly observed-sales patterns.
+- Relationships between numeric fields.
+- Descriptive comparisons across weekday, calendar, discount and stockout-exposure groups.
+- Store- and product-level summaries.
+
+These analyses are descriptive. In particular, differences across discount, calendar or stockout groups are not interpreted as causal effects.
+
+### Feature engineering and temporal validation
+
+The forecasting pipeline uses chronological lag and rolling-history features. The feature design excludes same-day sales and stock observations from predictors, helping prevent information from the forecast target period from leaking into the model.
+
+The latest 14 distinct dates in the training data are reserved for validation. Final reported benchmark metrics are calculated on the separate evaluation partition. The training and evaluation design is documented in the training scripts and [validation and monitoring guide](docs/VALIDATION_AND_MONITORING.md).
+
+### Forecasting and evaluation
+
+LightGBM is used for the point-forecasting pipeline and for quantile forecasting. Model evaluation includes:
+
+- Mean Absolute Error (MAE).
+- Root Mean Squared Error (RMSE).
+- Weighted Absolute Percentage Error (WAPE).
+- Aggregate forecast bias.
+- Quantile pinball loss.
+- Prediction-interval coverage.
+
+The seasonal-naive lag-7 forecast provides a reference baseline. Reporting model performance alongside a baseline makes it possible to assess whether the additional modelling complexity improves on a simple time-series benchmark.
+
+### Inventory simulation and optimization
+
+Forecasts are passed into inventory analysis components that simulate replenishment policies and evaluate service-level and cost trade-offs. The simulation uses explicit assumptions for lead times, review periods, holding costs, shortage penalties and ordering costs.
+
+The optimizer evaluates replenishment decisions subject to service-level constraints. Since the inputs and costs are scenario assumptions, the resulting policy comparisons are useful for sensitivity analysis and decision support, but do not establish real-world business impact without operational validation.
+
+---
+
+## 4. System architecture
+
+The project separates data preparation and model workflows from the application-serving layer. Model artifacts and reports are stored in R2, the FastAPI service exposes read-only endpoints, and the Streamlit application consumes those endpoints.
 
 ```mermaid
 flowchart LR
     A[FreshRetailNet-50K] --> B[GitHub Actions ingestion]
     B --> C[(Private Cloudflare R2)]
-    C --> D[Feature and model workflows]
+    C --> D[Feature engineering and model workflows]
     D --> E[(Models, predictions and reports in R2)]
-    E --> F[FastAPI read-only API]
-    F --> G[Streamlit dashboard]
-    D --> H[Backtests and research experiments]
-    H --> E
+    D --> F[Backtests and research experiments]
+    F --> E
+    E --> G[FastAPI read-only API]
+    G --> H[Streamlit dashboard]
 ```
 
-## Honest evaluation notes
+### Application components
 
-I deliberately documented what these results do and don't show:
-
-- **Target is observed sales, not true demand.** Stockouts suppress sales, so low sales during an out-of-stock period are not treated as low demand.
-- **The model under-forecasts slightly** (bias −5.40%).
-- **Interval coverage is 77.46%**, just below the 80% nominal target. Improving this is a listed next step.
-- **Inventory results are simulations.** In the reported run, the calibrated P90 policy achieved a higher fill rate than the baseline policy but at a higher simulated cost, under stated assumptions. These are scenario results, not measured business savings.
-- **Experiments are not directly comparable.** Multi-horizon and external research results use different evaluation designs from the one-day-ahead benchmark.
-
-Details: [docs/results/](docs/results/) · [Advanced research notes](docs/ADVANCED_INVENTORY_AND_FORECAST_RESEARCH.md)
-
-## Repository map
-
-| Path | Purpose |
+| Component | Responsibility |
 |---|---|
-| `api/main.py` | FastAPI artifact API |
-| `dashboard/app.py` | Streamlit application |
-| `src/train_model.py` | Point-forecast training |
-| `src/train_quantile_models.py` | Quantile forecasting and interval calibration |
-| `src/simulate_inventory.py` | Inventory policy simulation |
-| `src/inventory_optimizer.py` | Store-level replenishment optimization |
-| `scripts/` | Ingestion, EDA, diagnostics, reporting and backtests |
-| `experiments/` | Demand segmentation, wavelet and forecast research |
-| `tests/` | Offline regression and data-contract tests |
-| `.github/workflows/` | Reproducible workflows and CI |
-| `docs/` | Setup, deployment, methodology and results |
+| FreshRetailNet-50K | Source data for retail time-series analysis and forecasting |
+| GitHub Actions | Automated ingestion, processing and quality workflows |
+| Cloudflare R2 | Private object storage for raw data and published artifacts |
+| Python and Pandas | Data preparation, feature engineering and analytical workflows |
+| LightGBM | Point and quantile forecasting |
+| FastAPI | Read-only API for published model outputs and analytical reports |
+| Streamlit | Interactive dashboard for forecasts, evaluation and inventory analysis |
+| Groq API | Optional generation of stakeholder-oriented summaries from published evidence |
+
+The Groq integration is optional and is used for stakeholder-brief generation. It is not part of the forecasting model itself.
+
+## 5. Technology and engineering practices
+
+| Area | Tools and implementation |
+|---|---|
+| Programming | Python |
+| Data processing | Pandas, NumPy, Parquet |
+| Forecasting | LightGBM, lag-based and rolling time-series features |
+| Forecast evaluation | MAE, RMSE, WAPE, bias, pinball loss and interval coverage |
+| Data storage | Cloudflare R2 |
+| API | FastAPI |
+| Dashboard | Streamlit |
+| Visualization | Plotly |
+| Automation | GitHub Actions |
+| Deployment | Render and Streamlit Community Cloud |
+| Testing and code quality | pytest, Ruff, Python compile checks |
+| Optional language-model integration | Groq API |
+
+The repository includes offline tests that mock cloud-storage access, static checks through Ruff, and automated quality workflows. The tests validate local application behaviour and selected data contracts; they do not replace live infrastructure monitoring or a full end-to-end production test.
 
 ---
 
-## Try it yourself
+## 6. Repository structure
 
-### Quickest option: synthetic demo (no credentials needed)
+The existing project structure is organized by application layer and workflow responsibility.
+
+| Path | Description |
+|---|---|
+| `api/main.py` | FastAPI application and artifact-serving endpoints |
+| `dashboard/app.py` | Streamlit dashboard and page-level application logic |
+| `dashboard/presentation.py` | Helpers for presenting structured API data |
+| `src/train_model.py` | Point-forecast model training |
+| `src/train_quantile_models.py` | Quantile forecasting and interval calibration |
+| `src/simulate_inventory.py` | Inventory-policy simulation |
+| `src/inventory_optimizer.py` | Store-level replenishment optimization |
+| `scripts/` | Data ingestion, EDA, diagnostics, reporting and backtesting scripts |
+| `experiments/` | Demand segmentation, wavelet and forecasting research experiments |
+| `tests/` | Offline regression tests and data-contract checks |
+| `.github/workflows/` | Automated ingestion, modelling and quality workflows |
+| `docs/` | Setup, deployment, methodology, validation and experiment documentation |
+
+---
+
+## 7. Run locally
+
+The repository supports a synthetic demonstration that does not require private R2 credentials. The full data-backed application requires access to the private R2 objects.
+
+### Requirements
+
+- Python 3.11.
+- Git.
+- R2 credentials for the full data-backed application.
+- Groq API key only if the optional stakeholder-brief generation is required.
+
+### Option A: Run the synthetic demonstration
+
+From the repository root:
 
 ```bash
 python -m venv .venv
-source .venv/bin/activate  # Windows: .venv\Scripts\activate
+
+# macOS / Linux
+source .venv/bin/activate
+
+# Windows PowerShell
+.venv\Scripts\Activate.ps1
+
 python -m pip install --upgrade pip
 pip install -r api/requirements.txt -r dashboard/requirements.txt
+
 python scripts/run_small_demo.py --output-dir demo_output
 ```
 
-This writes synthetic forecast, inventory simulation and summary outputs. They show the workflow only and are not benchmark results.
+The demonstration generates synthetic forecast, inventory-simulation and summary outputs. It is intended to illustrate the workflow and is not a reproduction of the FreshRetailNet benchmark results.
 
-### Full stack (requires private R2 data)
+### Option B: Run the full application
 
-1. Set `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` and `R2_BUCKET` as GitHub Actions secrets, then run the ingestion workflow ([docs/DATA_INGESTION.md](docs/DATA_INGESTION.md)).
-2. Start the API:
-   ```bash
-   cd api
-   export R2_ACCOUNT_ID="..." R2_ACCESS_KEY_ID="..." R2_SECRET_ACCESS_KEY="..." R2_BUCKET="..."
-   uvicorn main:app --reload   # docs at http://localhost:8000/docs
-   ```
-3. Start the dashboard in a second terminal:
-   ```bash
-   cd dashboard
-   export API_BASE_URL="http://localhost:8000"
-   streamlit run app.py
-   ```
+The full application requires the raw and published artifacts in the configured private R2 bucket.
 
-On Windows PowerShell, set variables with `$env:NAME="value"`.
+First, configure the following environment variables for the API:
 
-### Run the tests
+```text
+R2_ACCOUNT_ID
+R2_ACCESS_KEY_ID
+R2_SECRET_ACCESS_KEY
+R2_BUCKET
+```
+
+From the repository root, start the API:
+
+```bash
+cd api
+
+# Set the R2 environment variables in your shell before starting the service.
+uvicorn main:app --reload
+```
+
+The interactive API documentation is available at:
+
+```text
+http://localhost:8000/docs
+```
+
+In a separate terminal, configure the dashboard to use the local API and start Streamlit:
+
+```bash
+cd dashboard
+
+# macOS / Linux
+export API_BASE_URL="http://localhost:8000"
+
+# Windows PowerShell
+$env:API_BASE_URL = "http://localhost:8000"
+
+streamlit run app.py
+```
+
+Do not commit R2 credentials or API keys to the repository. Use local environment variables for development and the relevant secret-management settings for deployed services.
+
+---
+
+## 8. Tests and quality checks
+
+Run the test suite from the repository root:
 
 ```bash
 python -m compileall -q api dashboard src scripts experiments tests
 pytest -q tests
 ```
 
-Tests are offline and mock R2 access. CI also runs Ruff.
+The GitHub Actions quality workflow also runs Python compilation, Ruff static checks and offline API/forecasting tests.
 
-## Deployment
+The automated tests are designed to run without access to the private R2 bucket. Cloud operations are mocked where appropriate. A passing offline test suite therefore demonstrates application-level regression coverage, not the availability of external services or the correctness of every deployed artifact.
 
-- **API:** Render, using the root [render.yaml](render.yaml). Requires the four R2 credentials plus `GROQ_API_KEY` (used only for optional stakeholder brief generation).
-- **Dashboard:** Streamlit Community Cloud, with `API_BASE_URL` pointing at the deployed API.
-- Secrets stay server-side and are never committed. See [docs/APP_DEPLOYMENT.md](docs/APP_DEPLOYMENT.md).
+The current quality workflow can be monitored from the [GitHub Actions page](https://github.com/Harshithpatali/freshretailnet-demand-intelligence/actions).
 
-## Data and reproducibility
+## 9. Deployment
 
-- **Source:** [FreshRetailNet-50K](https://huggingface.co/datasets/Dingdong-Inc/FreshRetailNet-50K) (CC BY 4.0). Raw files are downloaded, checksum-verified and stored in private R2 (`raw/train.parquet`, `raw/eval.parquet`), not in this repo.
-- **Validation design:** the latest 14 distinct training dates are held out for validation, and final metrics come from the separate evaluation partition. See [Validation and monitoring](docs/VALIDATION_AND_MONITORING.md).
+### FastAPI service
 
-## Roadmap
+The API is configured for deployment on Render using the root [render.yaml](render.yaml). The deployed service requires the R2 environment variables listed above. Configure `GROQ_API_KEY` only when optional stakeholder-brief generation is enabled.
 
-1. Score frozen models on a later, untouched time period before any production promotion.
-2. Reconstruct stockout-censored demand with a validated method.
-3. Improve interval coverage across time and stockout-exposure segments.
-4. Verify every feature is available at real forecast issuance time.
-5. Stress-test inventory policies under realistic lead times and multiple cost assumptions.
-6. Version reports with the code commit, data snapshot and configuration.
+### Streamlit dashboard
 
-## Documentation
+The dashboard is deployed on Streamlit Community Cloud. Set `API_BASE_URL` to the public URL of the deployed FastAPI service.
 
-[Data ingestion](docs/DATA_INGESTION.md) · [R2 processing](docs/R2_PROCESSING.md) · [Deployment](docs/APP_DEPLOYMENT.md) · [Validation](docs/VALIDATION_AND_MONITORING.md) · [Research](docs/ADVANCED_INVENTORY_AND_FORECAST_RESEARCH.md) · [Later holdout](docs/LATER_HOLDOUT_READINESS.md) · [Small-data demo](docs/SMALL_DATA_DEMO.md) · [Results](docs/results/)
+### Operational considerations
 
-## Attribution and license
+The API uses a free service tier and may experience a cold start after inactivity. The first request after the service has slept can take longer than subsequent requests. The dashboard and API also depend on the availability of the configured R2 bucket and published artifacts.
 
-The FreshRetailNet-50K dataset is distributed under **CC BY 4.0**. Retain attribution to the dataset authors when redistributing or publishing derived work, and see the [dataset card](https://huggingface.co/datasets/Dingdong-Inc/FreshRetailNet-50K) for its terms.
-
-The repository's code license has not yet been specified.
+For deployment configuration and troubleshooting, refer to [docs/APP_DEPLOYMENT.md](docs/APP_DEPLOYMENT.md).
 
 ---
 
-**Built by [Harshith Patali](https://github.com/Harshithpatali)** · Open to data science, ML engineering and analytics roles. Connect with me on [LinkedIn](#) or reach me at [email](#).
+## 10. Evaluation boundaries and known limitations
+
+The reported results should be interpreted in the context of the dataset, target definition and evaluation design.
+
+1. **Observed sales are not necessarily unconstrained demand.** The model predicts observed `sale_amount`. When a product is unavailable, recorded sales may be lower than the demand that would have occurred if stock had been available. The model should not be described as directly estimating latent demand.
+2. **Aggregate under-forecasting remains.** The reported bias is approximately −5.40%. This matters when forecasts are used as inputs to inventory decisions.
+3. **Prediction intervals are not yet at their nominal coverage.** The calibrated P10–P90 interval achieved 77.46% coverage against an 80% target.
+4. **Inventory outputs are simulation results.** Fill rates and costs depend on the configured lead times, review periods, holding costs, shortage penalties and ordering costs. They are not measured business savings.
+5. **Descriptive patterns are not causal estimates.** Associations across discounts, calendar indicators, stockout exposure and observed sales do not establish causal effects.
+6. **Different experiments use different evaluation designs.** Multi-horizon experiments and external research comparisons should not be directly compared with the one-day-ahead benchmark unless their populations, horizons and evaluation protocols are aligned.
+7. **Offline tests do not validate live infrastructure.** Mocked R2 tests do not establish that deployed credentials, network connectivity or remote artifacts are currently available.
+
+These limitations are treated as part of the project evaluation rather than hidden from the reported results.
+
+## 11. Further work
+
+The next development priorities are focused on improving the validity and operational usefulness of the existing workflow:
+
+1. Evaluate frozen models on a later, untouched time period before considering model promotion.
+2. Investigate stockout-censored demand using a validated reconstruction method.
+3. Improve and monitor quantile interval coverage across time and stockout-exposure segments.
+4. Verify that every feature is available at the actual forecast issuance time.
+5. Stress-test inventory policies under realistic lead times, replenishment constraints and multiple cost assumptions.
+6. Version published reports with the code commit, data snapshot, evaluation dates and configuration.
+7. Benchmark API response times and dashboard loading behaviour against the deployed service and actual artifact sizes.
+
+---
+
+## 12. Documentation
+
+Additional technical details and experiment records are maintained in the repository:
+
+- [Data ingestion and source setup](docs/DATA_INGESTION.md)
+- [R2 processing](docs/R2_PROCESSING.md)
+- [Application deployment](docs/APP_DEPLOYMENT.md)
+- [Validation and monitoring](docs/VALIDATION_AND_MONITORING.md)
+- [Advanced inventory and forecasting research](docs/ADVANCED_INVENTORY_AND_FORECAST_RESEARCH.md)
+- [Later holdout readiness](docs/LATER_HOLDOUT_READINESS.md)
+- [Synthetic small-data demonstration](docs/SMALL_DATA_DEMO.md)
+- [Experiment results](docs/results/)
+
+## 13. Dataset attribution and code license
+
+The FreshRetailNet-50K dataset is distributed under the **Creative Commons Attribution 4.0 International (CC BY 4.0)** license. Anyone redistributing or publishing derived work should retain appropriate attribution and consult the [dataset card](https://huggingface.co/datasets/Dingdong-Inc/FreshRetailNet-50K) for the applicable terms.
+
+A separate license for this repository's source code has not been specified. Do not assume that the dataset license also licenses the project code.
+
+---
+
+## Author
+
+**Harshith Patali**
+
+[GitHub](https://github.com/Harshithpatali) · [LinkedIn](https://linkedin.com/in/harshith-devaraja-087ba0228)
+
+Interested in data science, machine learning, forecasting, analytics engineering and applied machine learning systems.
