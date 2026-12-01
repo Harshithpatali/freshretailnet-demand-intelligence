@@ -794,3 +794,38 @@ def test_forecasts_reports_incomplete_artifact_schema_as_503(monkeypatch):
     assert exc.value.status_code == 503
     assert "date" in exc.value.detail
 
+
+def test_dashboard_structured_data_handles_nested_rows_and_missing_values():
+    dashboard_path = ROOT / "dashboard"
+    if str(dashboard_path) not in sys.path:
+        sys.path.insert(0, str(dashboard_path))
+    from presentation import flatten_structured_data
+
+    result = flatten_structured_data({
+        "metrics": [
+            {"name": "MAE", "value": 0.1234567},
+            {"name": "WAPE", "value": None},
+        ],
+        "flags": [True, False],
+    })
+
+    assert result.to_dict(orient="records") == [
+        {"Field": "metrics 1 / name", "Value": "MAE"},
+        {"Field": "metrics 1 / value", "Value": "0.12346"},
+        {"Field": "metrics 2 / name", "Value": "WAPE"},
+        {"Field": "metrics 2 / value", "Value": "—"},
+        {"Field": "flags", "Value": "Yes · No"},
+    ]
+
+
+def test_dashboard_structured_data_returns_stable_empty_payload_row():
+    dashboard_path = ROOT / "dashboard"
+    if str(dashboard_path) not in sys.path:
+        sys.path.insert(0, str(dashboard_path))
+    from presentation import flatten_structured_data
+
+    result = flatten_structured_data(None)
+
+    assert list(result.columns) == ["Field", "Value"]
+    assert result.to_dict(orient="records") == [{"Field": "Value", "Value": "—"}]
+
