@@ -16,7 +16,6 @@ import shutil
 import subprocess
 import sys
 import time
-from datetime import datetime, timezone
 from typing import Any
 
 WORKFLOW = "freshretailnet-lt-validation.yml"
