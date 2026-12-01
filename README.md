@@ -13,7 +13,7 @@ The project is built around a practical retail question: **how can a retailer us
 ![Streamlit](https://img.shields.io/badge/Streamlit-dashboard-FF4B4B)
 ![Cloudflare R2](https://img.shields.io/badge/Cloudflare-R2-F38020)
 
-**Project links:** [Live dashboard](https://freshretailnet-demand-intelligence-v1.streamlit.app/) · [Executive decision brief](https://freshretailnet-demand-intelligence-v1.streamlit.app/1_Executive_Decision_Brief) · [Source repository](https://github.com/Harshithpatali/freshretailnet-demand-intelligence)
+**Project links:** [Live dashboard](https://freshretailnet-demand-intelligence-v1.streamlit.app/) · Executive decision brief (open it from the dashboard's page navigation) · [Source repository](https://github.com/Harshithpatali/freshretailnet-demand-intelligence)
 
 The API is hosted on a free service tier and may take additional time to respond after a period of inactivity while the service starts.
 
