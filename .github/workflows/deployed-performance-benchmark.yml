@@ -1,0 +1,55 @@
+name: Deployed API and Dashboard Performance Benchmark
+
+on:
+  workflow_dispatch:
+    inputs:
+      repeats:
+        description: Number of repeat requests per target (3-20)
+        required: false
+        default: "7"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deployed-performance-benchmark
+  cancel-in-progress: false
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      API_BASE_URL: https://freshretailnet-demand-intelligence.onrender.com
+      DASHBOARD_BASE_URL: https://freshretailnet-demand-intelligence-v1.streamlit.app
+      BENCHMARK_REPEATS: ${{ inputs.repeats || '7' }}
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      R2_BUCKET: ${{ secrets.R2_BUCKET }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install benchmark dependency
+        run: python -m pip install --upgrade boto3
+      - name: Validate configuration and compile benchmark
+        run: |
+          test -n "$R2_ACCOUNT_ID"
+          test -n "$R2_ACCESS_KEY_ID"
+          test -n "$R2_SECRET_ACCESS_KEY"
+          test -n "$R2_BUCKET"
+          python -m py_compile scripts/benchmark_deployed_service.py scripts/artifact_provenance.py
+      - name: Probe deployed API, dashboard and R2 artifact sizes
+        run: python -u scripts/benchmark_deployed_service.py
+      - name: Retain benchmark report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: deployed-performance-benchmark
+          path: |
+            performance/deployed_service_benchmark.json
+            performance/deployed_service_benchmark_targets.csv
+            performance/deployed_service_benchmark_artifacts.csv
+          if-no-files-found: ignore
