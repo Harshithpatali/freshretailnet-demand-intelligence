@@ -543,7 +543,8 @@ def _client():
     return boto3.client("s3", endpoint_url=f"https://{os.environ['R2_ACCOUNT_ID']}.r2.cloudflarestorage.com",
         aws_access_key_id=os.environ["R2_ACCESS_KEY_ID"],
         aws_secret_access_key=os.environ["R2_SECRET_ACCESS_KEY"], region_name="auto",
-        config=Config(signature_version="s3v4", retries={"max_attempts": 4, "mode": "standard"}))
+        config=Config(signature_version="s3v4", connect_timeout=5, read_timeout=30,
+                       retries={"max_attempts": 3, "mode": "standard"}))
 
 CACHE_TTL_SECONDS = max(1, int(os.getenv("ARTIFACT_CACHE_TTL_SECONDS", "300")))
 
@@ -582,10 +583,37 @@ def _read_csv(key: str) -> pd.DataFrame:
     return _read_csv_cached(key, epoch).copy()
 
 
+SERIES_ARTIFACT_KEY = "quantile-model-artifacts/evaluation_quantile_predictions.csv"
+
+
+@lru_cache(maxsize=2)
+def _series_pairs_cached(cache_epoch: int) -> pd.DataFrame:
+    """Build the distinct series catalogue once per artifact-cache epoch.
+
+    The cached frame is private and treated as read-only by route handlers.
+    Filtering and pagination create new frames; no route mutates this object.
+    """
+    frame = _read_csv_cached(SERIES_ARTIFACT_KEY, cache_epoch)
+    _require_columns(frame, SERIES_ARTIFACT_KEY, {"store_id", "product_id"})
+    return (
+        frame.dropna(subset=["store_id", "product_id"])[["store_id", "product_id"]]
+        .astype(str)
+        .drop_duplicates()
+        .sort_values(["store_id", "product_id"])
+        .reset_index(drop=True)
+    )
+
+
+def _series_pairs() -> pd.DataFrame:
+    epoch = int(time.time() // CACHE_TTL_SECONDS)
+    return _series_pairs_cached(epoch)
+
+
 def clear_artifact_caches() -> None:
     """Clear local API artifact caches; TTL remains the normal refresh mechanism."""
     _read_json_cached.cache_clear()
     _read_csv_cached.cache_clear()
+    _series_pairs_cached.cache_clear()
 
 def _safe_json(key: str):
     try:
@@ -725,9 +753,7 @@ def filters():
     key = "quantile-model-artifacts/evaluation_quantile_predictions.csv"
     df = _safe_csv(key)
     df = _require_columns(df, key, {"store_id", "product_id", "date"})
-    valid_pairs = df.dropna(subset=["store_id", "product_id"])[
-        ["store_id", "product_id"]
-    ].astype(str).drop_duplicates()
+    valid_pairs = _series_pairs()
     return {
         "dates": {"start": str(df["date"].min()), "end": str(df["date"].max())},
         "rows": int(len(df)),
@@ -746,10 +772,7 @@ def search_series(
     limit: int = Query(50, ge=1, le=100),
 ):
     """Search and paginate distinct store-product pairs on the API side."""
-    key = "quantile-model-artifacts/evaluation_quantile_predictions.csv"
-    df = _safe_csv(key)
-    df = _require_columns(df, key, {"store_id", "product_id"})
-    pairs = df.dropna(subset=["store_id", "product_id"])[["store_id", "product_id"]].astype(str).drop_duplicates()
+    pairs = _series_pairs()
     if store_id:
         pairs = pairs[pairs["store_id"].str.contains(store_id, case=False, regex=False, na=False)]
     if product_id:
@@ -760,7 +783,6 @@ def search_series(
             | pairs["product_id"].str.contains(q, case=False, regex=False, na=False)
         )
         pairs = pairs[mask]
-    pairs = pairs.sort_values(["store_id", "product_id"])
     total = int(len(pairs))
     page = pairs.iloc[offset:offset + limit]
     return {
@@ -776,12 +798,7 @@ def search_series(
 @app.get("/api/v1/series/options")
 def series_options(store_id: str | None = None):
     """Return compact dropdown choices; product IDs are scoped to the selected store."""
-    key = "quantile-model-artifacts/evaluation_quantile_predictions.csv"
-    df = _safe_csv(key)
-    df = _require_columns(df, key, {"store_id", "product_id"})
-    pairs = df.dropna(subset=["store_id", "product_id"])[
-        ["store_id", "product_id"]
-    ].astype(str).drop_duplicates()
+    pairs = _series_pairs()
 
     def identifier_key(value: str):
         return (0, int(value)) if value.isdigit() else (1, value.casefold())
