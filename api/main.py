@@ -48,7 +48,12 @@ def _stakeholder_evidence() -> tuple[dict[str, Any], list[str], list[str]]:
         try:
             evidence[name] = _read_json(key)
             available.append(key)
-        except Exception:
+        except Exception as exc:
+            logger.warning(
+                "Stakeholder source artifact unavailable: key=%s exception_type=%s",
+                key,
+                type(exc).__name__,
+            )
             evidence[name] = None
             missing.append(key)
     return evidence, available, missing
@@ -354,18 +359,6 @@ def _compact_stakeholder_evidence(raw: dict[str, Any]) -> dict[str, Any]:
     return {"inventory": compact_inventory, "forecast": compact_forecast}
 
 
-def _stakeholder_system_prompt() -> str:
-    return (
-        "You are a retail analytics advisor. Use only supplied evidence. Define metrics in plain "
-        "language; distinguish expected from achieved service, simulated costs from savings, and "
-        "observed sales from latent demand. Lower MAE/RMSE/WAPE is better; bias near zero is better. "
-        "Positive bootstrap improvement means lower error; a 95% interval crossing zero is inconclusive. "
-        "Do not invent values or claim production readiness. Inventory uses FreshRetailNet-LT; "
-        "forecasting uses a separate FreshRetailNet-50K sample. Write readable Markdown with headings, "
-        "short paragraphs and compact tables, followed by ranked actions with owners and acceptance tests."
-    )
-
-
 def _stakeholder_prompt_parts(
     request: StakeholderBriefRequest,
     evidence: dict[str, Any],
@@ -598,12 +591,22 @@ def _safe_json(key: str):
     try:
         return _read_json(key)
     except Exception as exc:
+        logger.warning(
+            "Artifact read failed: key=%s exception_type=%s",
+            key,
+            type(exc).__name__,
+        )
         raise HTTPException(status_code=503, detail=f"Artifact unavailable: {key}. Check R2 configuration and workflow outputs.") from exc
 
 def _safe_csv(key: str):
     try:
         return _read_csv(key)
     except Exception as exc:
+        logger.warning(
+            "Artifact read failed: key=%s exception_type=%s",
+            key,
+            type(exc).__name__,
+        )
         raise HTTPException(status_code=503, detail=f"Artifact unavailable: {key}. Check R2 configuration and workflow outputs.") from exc
 
 def _require_columns(frame: pd.DataFrame, key: str, required: set[str]) -> pd.DataFrame:
@@ -690,7 +693,6 @@ def inventory_series(policy: str | None = None, store_id: str | None = None,
                      product_id: str | None = None, limit: int = Query(500, ge=1, le=5000)):
     df = _safe_csv("inventory-simulation-artifacts/inventory_simulation_by_series.csv")
     df = _require_columns(df, "inventory-simulation-artifacts/inventory_simulation_by_series.csv", {"policy", "store_id", "product_id"})
-    df = _require_columns(df, "inventory-simulation-artifacts/inventory_simulation_by_series.csv", {"policy", "store_id", "product_id"})
     for col, value in (("policy", policy), ("store_id", store_id), ("product_id", product_id)):
         if value is not None:
             df = df[df[col].astype(str) == value]
@@ -723,14 +725,15 @@ def filters():
     key = "quantile-model-artifacts/evaluation_quantile_predictions.csv"
     df = _safe_csv(key)
     df = _require_columns(df, key, {"store_id", "product_id", "date"})
-    stores = df["store_id"].astype(str)
-    products = df["product_id"].astype(str)
+    valid_pairs = df.dropna(subset=["store_id", "product_id"])[
+        ["store_id", "product_id"]
+    ].astype(str).drop_duplicates()
     return {
         "dates": {"start": str(df["date"].min()), "end": str(df["date"].max())},
         "rows": int(len(df)),
-        "store_count": int(stores.nunique()),
-        "product_count": int(products.nunique()),
-        "series_count": int(df[["store_id", "product_id"]].drop_duplicates().shape[0]),
+        "store_count": int(valid_pairs["store_id"].nunique()),
+        "product_count": int(valid_pairs["product_id"].nunique()),
+        "series_count": int(len(valid_pairs)),
     }
 
 
@@ -776,14 +779,18 @@ def series_options(store_id: str | None = None):
     key = "quantile-model-artifacts/evaluation_quantile_predictions.csv"
     df = _safe_csv(key)
     df = _require_columns(df, key, {"store_id", "product_id"})
-    pairs = df[["store_id", "product_id"]].astype(str).drop_duplicates()
+    pairs = df.dropna(subset=["store_id", "product_id"])[
+        ["store_id", "product_id"]
+    ].astype(str).drop_duplicates()
 
     def identifier_key(value: str):
         return (0, int(value)) if value.isdigit() else (1, value.casefold())
 
     store_ids = sorted(pairs["store_id"].dropna().unique().tolist(), key=identifier_key)
     if store_id is None or store_id == "":
-        product_ids = sorted(pairs["product_id"].dropna().unique().tolist(), key=identifier_key)
+        # The dashboard only needs store choices initially. Avoid sending the
+        # full global product catalogue before a store has been selected.
+        product_ids = []
     else:
         selected = pairs[pairs["store_id"] == str(store_id)]
         product_ids = sorted(selected["product_id"].dropna().unique().tolist(), key=identifier_key)
@@ -997,7 +1004,7 @@ def forecast_quality_monitoring_time_exposure(limit: int = Query(5000, ge=1, le=
 
 @app.post("/api/v1/stakeholder/brief")
 def generate_stakeholder_brief(request: StakeholderBriefRequest):
-    """Generate a detailed three-part stakeholder explanation using bounded Groq calls."""
+    """Generate a four-part stakeholder explanation using bounded Groq calls."""
     api_key = os.getenv("GROQ_API_KEY")
     if not api_key:
         raise HTTPException(
@@ -1171,7 +1178,7 @@ def generate_stakeholder_brief(request: StakeholderBriefRequest):
         raise
     except Exception as exc:
         logger.exception(
-            "Three-part stakeholder brief generation failed: exception_type=%s model=%s",
+            "Four-part stakeholder brief generation failed: exception_type=%s model=%s",
             type(exc).__name__,
             model,
         )
