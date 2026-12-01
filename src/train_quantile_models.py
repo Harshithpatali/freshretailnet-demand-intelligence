@@ -1,7 +1,11 @@
 """Train leakage-aware P10/P50/P90 LightGBM quantile models and publish to R2."""
-import json, os, tempfile
+import json, os, tempfile, sys
 from pathlib import Path
 from datetime import datetime, timezone
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 import boto3, lightgbm as lgb, numpy as np, pandas as pd, polars as pl
 from botocore.config import Config
 from scripts.feature_availability_audit import DATASET_TARGET_DATE_FLAGS, target_calendar_feature_audit
