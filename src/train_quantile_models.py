@@ -4,6 +4,8 @@ from pathlib import Path
 from datetime import datetime, timezone
 import boto3, lightgbm as lgb, numpy as np, pandas as pd, polars as pl
 from botocore.config import Config
+from scripts.feature_availability_audit import DATASET_TARGET_DATE_FLAGS, target_calendar_feature_audit
+from scripts.artifact_provenance import build_provenance, upload_versioned_artifact
 
 QUANTILES=(0.10,0.50,0.90)
 def env(k):
@@ -42,7 +44,7 @@ def make_features(df):
         pl.col("stock_hour6_22_cnt").shift(1).rolling_max(window_size=7,min_samples=1).over(grp).alias("stockout_hours_roll_max_7"),
     ])
     excluded={"dt","date","sale_amount","hours_sale","hours_stock_status","hourly_sales_sum",
-      "hourly_sales_mean","hourly_sales_peak","hourly_slots","stock_status_sum","stock_status_slots","stock_hour6_22_cnt"}
+      "hourly_sales_mean","hourly_sales_peak","hourly_slots","stock_status_sum","stock_status_slots","stock_hour6_22_cnt", *DATASET_TARGET_DATE_FLAGS}
     feats=[c for c in df.columns if c not in excluded]
     select_cols=list(dict.fromkeys(["date","store_id","product_id","sale_amount","stock_hour6_22_cnt"]+feats))
     return df.drop_nulls(subset=["sales_lag_1","sales_lag_7"]).select(select_cols)
@@ -275,7 +277,9 @@ def main():
         for split,key in [("train","raw/train.parquet"),("eval","raw/eval.parquet")]:
             f=root/f"{split}.parquet"; print(f"Downloading {key}"); s3.download_file(bucket,key,str(f)); raw[split]=pl.read_parquet(f)
         eval_dates=set(raw["eval"]["dt"].unique().to_list())
-        all_df=make_features(pl.concat([raw["train"],raw["eval"]],how="vertical_relaxed"))
+        combined=pl.concat([raw["train"],raw["eval"]],how="vertical_relaxed")
+        calendar_availability_audit=target_calendar_feature_audit(combined.columns)
+        all_df=make_features(combined)
         ev=all_df.filter(pl.col("date").cast(pl.String).is_in(list(eval_dates)))
         tr=all_df.filter(~pl.col("date").cast(pl.String).is_in(list(eval_dates)))
         dates=tr.select(pl.col("date").unique().sort()).to_series().to_list()
@@ -389,6 +393,7 @@ def main():
           "rows":{"train":len(a),"validation":len(v),"evaluation":len(e)},
           "best_iterations":{f"p{int(q*100)}":int(models[q].best_iteration) for q in QUANTILES},
           "features":feats,"categorical_features":cats,"quantiles":list(QUANTILES),
+          "feature_availability_audit":calendar_availability_audit,
           "nominal_interval_coverage_pct":80.0,"target":"sale_amount",
           "target_semantics":"Observed daily sales, not guaranteed uncensored demand.",
           "leakage_note":"Contemporaneous hourly sales and stock status are excluded from predictors. Historical stockout exposure is shifted by at least one day; current-day stock exposure is used only for post-hoc evaluation stratification.",
