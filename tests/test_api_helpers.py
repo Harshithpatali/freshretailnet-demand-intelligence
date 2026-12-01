@@ -775,7 +775,7 @@ def test_series_search_does_not_mutate_cached_catalogue(monkeypatch):
     original = catalogue.copy(deep=True)
     monkeypatch.setattr(api, "_series_pairs", lambda: catalogue)
 
-    result = api.search_series(q="p1", limit=10)
+    result = api.search_series(q="p1", offset=0, limit=10)
 
     assert len(result["rows"]) == 2
     pd.testing.assert_frame_equal(catalogue, original)
