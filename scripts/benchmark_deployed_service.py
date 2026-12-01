@@ -228,7 +228,7 @@ def main() -> None:
         failures = [
             row for row in targets
             if row["first_request"]["status_code"] is None
-            or row["first_request"]["status_code"] >= 500
+            or row["first_request"]["status_code"] >= 400
             or any(code is None or code >= 400 for code in row["repeat_status_codes"])
         ]
         missing_artifacts = [x["key"] for x in artifact_sizes if not x["exists"]]
