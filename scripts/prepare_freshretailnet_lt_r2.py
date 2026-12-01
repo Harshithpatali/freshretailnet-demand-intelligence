@@ -92,17 +92,59 @@ def download_and_hash(split: str, destination: Path) -> dict:
 
 
 def validate_split(path: Path, split: str) -> dict:
+    """Audit source schema, missingness, temporal coverage and stock-status semantics."""
     frame = pl.scan_parquet(path)
-    columns = set(frame.collect_schema().names())
-    missing = sorted(REQUIRED - columns)
-    if missing:
-        raise RuntimeError(f"{split} is missing required columns: {missing}")
+    schema = frame.collect_schema()
+    columns = set(schema.names())
+    missing_columns = sorted(REQUIRED - columns)
+    if missing_columns:
+        raise RuntimeError(f"{split} is missing required columns: {missing_columns}")
+
+    # Count top-level nulls for every field; separately count null elements in list fields.
+    null_counts = frame.select(pl.all().null_count()).collect().row(0, named=True)
+    list_fields = [name for name, dtype in schema.items() if isinstance(dtype, pl.List)]
+    list_element_nulls = {}
+    for name in list_fields:
+        list_element_nulls[name] = int(
+            frame.select(
+                pl.col(name)
+                .list.eval(pl.element().is_null().cast(pl.Int64))
+                .list.sum()
+                .sum()
+                .alias("null_elements")
+            ).collect().item()
+            or 0
+        )
+
+    required_non_null = {
+        "store_id", "product_id", "dt", "sale_amount", "hours_sale",
+        "stock_hour6_22_cnt", "hours_stock_status",
+    }
+    required_nulls = {
+        name: int(null_counts.get(name, 0))
+        for name in required_non_null
+        if int(null_counts.get(name, 0)) > 0
+    }
+    required_list_element_nulls = {
+        name: count
+        for name, count in list_element_nulls.items()
+        if name in {"hours_sale", "hours_stock_status"} and count > 0
+    }
+    if required_nulls or required_list_element_nulls:
+        raise RuntimeError(
+            f"{split} contains nulls in required fields: "
+            f"rows={required_nulls}, list_elements={required_list_element_nulls}"
+        )
+
     metadata = frame.select(
         pl.len().alias("rows"),
         pl.col("dt").cast(pl.String).str.to_date(strict=False).min().alias("date_min"),
         pl.col("dt").cast(pl.String).str.to_date(strict=False).max().alias("date_max"),
+        pl.col("dt").n_unique().alias("unique_dates"),
         pl.struct(["store_id", "product_id"]).n_unique().alias("series"),
-        pl.col("sale_amount").is_null().sum().alias("null_sales"),
+        pl.col("sale_amount").is_finite().not_().sum().alias("nonfinite_sales"),
+        pl.col("stock_hour6_22_cnt").min().alias("stock_count_min"),
+        pl.col("stock_hour6_22_cnt").max().alias("stock_count_max"),
     ).collect().row(0, named=True)
     if int(metadata["rows"]) != EXPECTED[split]["rows"]:
         raise RuntimeError(
@@ -110,8 +152,83 @@ def validate_split(path: Path, split: str) -> dict:
         )
     if int(metadata["series"]) < 10_000:
         raise RuntimeError(f"{split} contains implausibly few store-product series: {metadata['series']}")
-    if int(metadata["null_sales"]) != 0:
-        raise RuntimeError(f"{split} contains null sale_amount values")
+    if int(metadata["nonfinite_sales"]):
+        raise RuntimeError(f"{split} contains non-finite sale_amount values")
+    if metadata["date_min"] is None or metadata["date_max"] is None:
+        raise RuntimeError(f"{split} contains unparseable or null dates")
+    if int(metadata["stock_count_min"]) < 0 or int(metadata["stock_count_max"]) > 16:
+        raise RuntimeError(
+            f"{split} stock_hour6_22_cnt outside expected 0..16 interval: "
+            f"{metadata['stock_count_min']}..{metadata['stock_count_max']}"
+        )
+
+    bad_lengths = frame.filter(
+        (pl.col("hours_sale").list.len() != 24)
+        | (pl.col("hours_stock_status").list.len() != 24)
+    ).select(pl.len()).collect().item()
+    if bad_lengths:
+        raise RuntimeError(f"{split} contains {bad_lengths:,} rows without 24 hourly values")
+
+    bad_status_values = frame.select(
+        pl.col("hours_stock_status")
+        .list.eval((~pl.element().is_in([0, 1])).cast(pl.Int64))
+        .list.sum()
+        .sum()
+        .alias("invalid_status_values")
+    ).collect().item()
+    if int(bad_status_values or 0):
+        raise RuntimeError(
+            f"{split} contains {int(bad_status_values):,} non-binary hourly stock-status values"
+        )
+
+    bad_hourly_sales = frame.select(
+        pl.col("hours_sale")
+        .list.eval((~pl.element().is_finite()).cast(pl.Int64))
+        .list.sum()
+        .sum()
+        .alias("invalid_hourly_sales")
+    ).collect().item()
+    if int(bad_hourly_sales or 0):
+        raise RuntimeError(
+            f"{split} contains {int(bad_hourly_sales):,} non-finite hourly sales values"
+        )
+
+    # The source defines this count over the 6:00–22:00 operating window:
+    # 16 hourly slots, represented by array positions 6 through 21.
+    stock_audit = (
+        frame.select(
+            "stock_hour6_22_cnt",
+            pl.col("hours_stock_status").list.slice(6, 16).list.sum().alias("_derived_count"),
+        )
+        .select(
+            (pl.col("stock_hour6_22_cnt") != pl.col("_derived_count"))
+            .sum()
+            .alias("count_mismatches"),
+            pl.len().alias("rows_checked"),
+        )
+        .collect()
+        .row(0, named=True)
+    )
+    if int(stock_audit["count_mismatches"]):
+        raise RuntimeError(
+            f"{split} stock-hour count does not reconcile with hours_stock_status "
+            f"for {stock_audit['count_mismatches']:,}/{stock_audit['rows_checked']:,} rows"
+        )
+
+    # Hourly and daily sales are normalized quantities. Report reconciliation
+    # rather than silently forcing equality or changing either source field.
+    sales_audit = (
+        frame.select(
+            (pl.col("sale_amount") - pl.col("hours_sale").list.sum()).abs().alias("_abs_diff")
+        )
+        .select(
+            (pl.col("_abs_diff") > 1e-5).sum().alias("rows_over_tolerance"),
+            pl.col("_abs_diff").max().alias("max_abs_difference"),
+        )
+        .collect()
+        .row(0, named=True)
+    )
+
     duplicate_count = (
         frame.group_by(["store_id", "product_id", "dt"])
         .len()
@@ -122,12 +239,32 @@ def validate_split(path: Path, split: str) -> dict:
     )
     if duplicate_count:
         raise RuntimeError(f"{split} contains {duplicate_count:,} duplicate store-product-date keys")
+
     return {
         "rows": int(metadata["rows"]),
         "series": int(metadata["series"]),
         "date_min": str(metadata["date_min"]),
         "date_max": str(metadata["date_max"]),
+        "unique_dates": int(metadata["unique_dates"]),
         "schema_columns": sorted(columns),
+        "schema_dtypes": {name: str(dtype) for name, dtype in schema.items()},
+        "missing_values_top_level": {name: int(count) for name, count in null_counts.items()},
+        "missing_values_list_elements": list_element_nulls,
+        "stock_status_audit": {
+            "source_definition": "Hourly out-of-stock status; stock_hour6_22_cnt counts status=1 in array slots 6..21 (16 operating-hour slots).",
+            "status_values": [0, 1],
+            "hourly_slots_per_row": 24,
+            "stock_hour_count_min": int(metadata["stock_count_min"]),
+            "stock_hour_count_max": int(metadata["stock_count_max"]),
+            "rows_checked": int(stock_audit["rows_checked"]),
+            "count_mismatches": int(stock_audit["count_mismatches"]),
+        },
+        "hourly_daily_sales_reconciliation": {
+            "tolerance": 1e-5,
+            "rows_over_tolerance": int(sales_audit["rows_over_tolerance"] or 0),
+            "max_absolute_difference": float(sales_audit["max_abs_difference"] or 0.0),
+            "note": "Reported only; source values are preserved without adjustment.",
+        },
     }
 
 
