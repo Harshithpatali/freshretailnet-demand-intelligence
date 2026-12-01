@@ -20,56 +20,66 @@ The evaluation split is chronological and strictly later than the training split
 
 ## Verified source data and compatibility audit
 
-The pinned public source has the same 19 fields and store-product-date grain as the original FreshRetailNet schema. No synthetic reconstruction or guessed field mapping is needed. The original Parquet files are preserved in R2 under:
+The pinned public source has the same 19-field schema and store-product-date grain used by the project. The original Parquet files are preserved in R2 under:
 
 - `external/freshretailnet-lt/v1.0/train.parquet`
 - `external/freshretailnet-lt/v1.0/eval.parquet`
 - `external/freshretailnet-lt/v1.0/ingestion_manifest.json`
 
-The ingestion audit checks all top-level null counts, null list elements, finite sales values, 24-element hourly arrays, binary hourly stock-status values, duplicate store-product-date keys, and stock-hour count reconciliation. It treats `stock_hour6_22_cnt` as the count of out-of-stock status values in hourly array positions 6 through 21 (16 operating-hour slots), and fails if the count does not reconcile. Daily and hourly normalized sales reconciliation is reported without altering source values. The manifest records missingness for every field; required identifiers, dates, sales targets, stock counts and hourly arrays must be non-null.
+The final audit completed successfully in [run 46591133369](https://github.com/Harshithpatali/freshretailnet-demand-intelligence/actions/runs/46591133369). Training contains 7,869,549 rows, 22,939 series and 770 unique dates from 2023-06-05 to 2025-07-13. Evaluation contains 70,000 rows, 10,000 series and seven dates from 2025-07-14 to 2025-07-20. Both files contain the same 19 columns and matching data types.
 
-The source's sales values are globally normalized quantities, not raw physical units or revenue. The stock flags describe hourly out-of-stock status; they do not provide observed on-hand quantities, supplier receipts or purchase orders.
+**Missing values:** all 19 fields have zero top-level nulls in both splits. Both nested hourly arrays (`hours_sale` and `hours_stock_status`) have zero null elements in both splits.
+
+**Stock semantics:** each row has 24 hourly sales values and 24 hourly binary stock-status values (0/1). `stock_hour6_22_cnt` is the count of status=1 in array positions 6–21, the 16 operating-hour slots from 06:00 to 22:00. The audit checked all 7,869,549 training rows and 70,000 evaluation rows: **zero count mismatches**. The count ranges from 0 to 16.
+
+**Sales reconciliation:** daily `sale_amount` reconciles to the sum of the 24 `hours_sale` values in every row (zero rows beyond the 1e-5 tolerance). Maximum absolute difference was 2.84e-14 for training and 3.55e-15 for evaluation. Values were preserved without adjustment.
+
+The source's sales values are normalized quantities, not raw physical units or revenue. The stock flags describe hourly out-of-stock status; they do not provide observed on-hand quantities, supplier receipts or purchase orders.
 
 The separately considered Mendeley dataset, [Retail Transactions and Stocks Data](https://data.mendeley.com/datasets/27x8mjm8k4/1), was not used. Its published description exposes daily sales and on-hand stock, but not the 24-slot hourly sales/status arrays required by this project's validation schema. Mapping it into those fields would invent unavailable information.
 
 ## Completed rolling evaluation results
 
-Successful GitHub Actions run: [run 46132777914](https://github.com/Harshithpatali/freshretailnet-demand-intelligence/actions/runs/46132777914).
+The expanded-audit run completed successfully: [GitHub Actions run 46591133369](https://github.com/Harshithpatali/freshretailnet-demand-intelligence/actions/runs/46591133369).
 
-The rolling experiment selected 3,000 store-product series from the 10,000-series official evaluation population using a deterministic SHA-256 ranking. It produced five chronological 14-day test folds and evaluated horizons 1, 7 and 14 days over 70 target dates (2025-05-12 through 2025-07-20). Metrics below compare the calibrated validation-gated specialist with the current LightGBM baseline on the same external cohort.
+The rolling experiment selected 3,000 store-product series from the 10,000-series official evaluation population using deterministic SHA-256 ranking. It produced five chronological 14-day test folds and evaluated horizons 1, 7 and 14 days over 70 target dates (2025-05-12 through 2025-07-20). Metrics below compare the calibrated validation-gated specialist with the current LightGBM baseline on the same external cohort.
 
 | Horizon | Baseline MAE | Calibrated MAE | Baseline RMSE | Calibrated RMSE | Baseline WAPE | Calibrated WAPE |
 |---:|---:|---:|---:|---:|---:|---:|
-| 1 day | 0.5123 | 0.5133 | 0.8103 | 0.8110 | 31.4408% | 31.5034% |
-| 7 days | 0.5608 | 0.5613 | 0.8706 | 0.8690 | 34.2189% | 34.2468% |
-| 14 days | 0.6010 | 0.6015 | 0.9201 | 0.9179 | 36.4692% | 36.4996% |
+| 1 day | 0.51220 | 0.51322 | 0.81029 | 0.81080 | 31.4375% | 31.5004% |
+| 7 days | 0.56184 | 0.56256 | 0.87218 | 0.87056 | 34.2796% | 34.3237% |
+| 14 days | 0.60284 | 0.60335 | 0.92235 | 0.92016 | 36.5808% | 36.6117% |
 
 Paired 500-replicate store-product cluster-bootstrap results:
 
 | Horizon | Metric | Challenger improvement | 95% interval |
 |---:|---|---:|---:|
-| 1 day | MAE | -0.199% | [-0.243%, -0.149%] |
-| 1 day | RMSE | -0.087% | [-0.138%, -0.033%] |
-| 1 day | WAPE | -0.0626 pp | [-0.0764, -0.0469] pp |
-| 7 days | MAE | -8.159% | [-17.393%, 1.031%] |
-| 7 days | RMSE | +0.185% | [0.053%, 0.322%] |
-| 7 days | WAPE | -0.0279 pp | [-0.0595, 0.0036] pp |
-| 14 days | MAE | -8.339% | [-19.725%, 4.317%] |
-| 14 days | RMSE | +0.240% | [0.097%, 0.385%] |
-| 14 days | WAPE | -0.0304 pp | [-0.0713, 0.0158] pp |
+| 1 day | MAE | -0.200% | [-0.244%, -0.151%] |
+| 1 day | RMSE | -0.063% | [-0.116%, -0.006%] |
+| 1 day | WAPE | -0.0629 pp | [-0.0773, -0.0469] pp |
+| 1 day | Bias change | -0.235 pp | [-0.280, -0.193] pp |
+| 7 days | MAE | -0.129% | [-0.242%, -0.034%] |
+| 7 days | RMSE | +0.185% | [+0.054%, +0.321%] |
+| 7 days | WAPE | -0.0441 pp | [-0.0822, -0.0117] pp |
+| 7 days | Bias change | -0.189 pp | [-0.264, -0.109] pp |
+| 14 days | MAE | -0.084% | [-0.191%, +0.032%] |
+| 14 days | RMSE | +0.237% | [+0.098%, +0.369%] |
+| 14 days | WAPE | -0.0308 pp | [-0.0690, +0.0118] pp |
+| 14 days | Bias change | -0.105 pp | [-0.180, -0.031] pp |
 
-Positive error improvement favours the challenger. The challenger is worse on all reported point estimates except RMSE at 7 and 14 days; those RMSE gains are small. The 7- and 14-day MAE and WAPE intervals cross zero. The 1-day MAE, RMSE and WAPE intervals exclude zero in the unfavourable direction. **Do not promote the challenger from these results.** Bootstrap intervals quantify cross-sectional store-product uncertainty conditional on the selected temporal windows; they do not quantify uncertainty across future time periods.
+Positive error improvement favours the challenger. The calibrated challenger is worse on MAE and WAPE at all three horizons. RMSE improves slightly at 7 and 14 days, with bootstrap intervals above zero, but the absolute gains are small. The 1-day and 7-day MAE/WAPE intervals exclude zero in the unfavourable direction; 14-day MAE and WAPE intervals cross zero. Do not promote the challenger based on this evidence. Bootstrap intervals quantify cross-sectional store-product uncertainty conditional on the selected temporal windows; they do not quantify uncertainty across future time periods.
 
 ## Inventory simulation
 
 The 70-day H1 prediction window covered 2025-05-12 through 2025-07-20. Of 3,000 selected series, 2,613 (87.1%) had a complete continuous 70-day prediction history and were included; 387 incomplete series were excluded.
 
-Under the explicitly illustrative assumptions (initial stock 0, holding cost 0.05 per unit-day, shortage penalty 2.0 per unit, ordering cost 5.0 per order), simulated fill rates were:
+Under illustrative assumptions (initial stock 0, holding cost 0.05 per unit-day, shortage penalty 2.0 per unit, ordering cost 5.0 per order):
 
-- 7-day lead / 1-day review / unconstrained: 84.47% baseline versus 84.13% calibrated.
-- 7-day lead / 7-day review / 14-day capacity / 7-day order cap / pack size 6: 66.98% baseline versus 66.70% calibrated.
+- Seven-day lead / daily review / unconstrained: **84.48%** baseline versus **84.11%** calibrated fill rate.
+- Seven-day lead / seven-day review / 14-day capacity / seven-day order cap / pack size 6: **66.80%** baseline versus **66.63%** calibrated fill rate.
 
 These are policy simulations on normalized observed-sales proxies, not measured retailer savings or actual service levels. The source does not identify latent demand, actual starting inventory, procurement cost, supplier lead-time distributions, expiry or spoilage.
+
 
 ## Interpretation and promotion gate
 
