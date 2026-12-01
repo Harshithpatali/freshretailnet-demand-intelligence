@@ -732,3 +732,65 @@ def test_stakeholder_compact_snapshot_stays_well_below_free_tier_prompt_budget()
         for part in parts
     )
     assert estimated_reserved_tokens + sum([500, 800, 900, 700]) + 200 < 7600
+
+
+def test_series_pair_catalogue_is_reused_within_cache_epoch(monkeypatch):
+    frame = pd.DataFrame({
+        "store_id": ["s2", "s1", "s1", None],
+        "product_id": ["p1", "p2", "p1", "p9"],
+    })
+    reads = []
+
+    def read_cached(key, epoch):
+        reads.append((key, epoch))
+        return frame
+
+    monkeypatch.setattr(api, "_read_csv_cached", read_cached)
+    api._series_pairs_cached.cache_clear()
+    try:
+        first = api._series_pairs_cached(100)
+        second = api._series_pairs_cached(100)
+        refreshed = api._series_pairs_cached(101)
+
+        assert first.to_dict(orient="records") == [
+            {"store_id": "s1", "product_id": "p1"},
+            {"store_id": "s1", "product_id": "p2"},
+            {"store_id": "s2", "product_id": "p1"},
+        ]
+        assert second is first
+        assert refreshed is not first
+        assert reads == [
+            (api.SERIES_ARTIFACT_KEY, 100),
+            (api.SERIES_ARTIFACT_KEY, 101),
+        ]
+    finally:
+        api._series_pairs_cached.cache_clear()
+
+
+def test_series_search_does_not_mutate_cached_catalogue(monkeypatch):
+    catalogue = pd.DataFrame({
+        "store_id": ["s1", "s1", "s2"],
+        "product_id": ["p1", "p2", "p1"],
+    })
+    original = catalogue.copy(deep=True)
+    monkeypatch.setattr(api, "_series_pairs", lambda: catalogue)
+
+    result = api.search_series(q="p1", limit=10)
+
+    assert len(result["rows"]) == 2
+    pd.testing.assert_frame_equal(catalogue, original)
+
+
+def test_forecasts_reports_incomplete_artifact_schema_as_503(monkeypatch):
+    monkeypatch.setattr(
+        api,
+        "_safe_csv",
+        lambda _key: pd.DataFrame({"store_id": ["s1"], "product_id": ["p1"]}),
+    )
+
+    with pytest.raises(HTTPException) as exc:
+        api.forecasts()
+
+    assert exc.value.status_code == 503
+    assert "date" in exc.value.detail
+
