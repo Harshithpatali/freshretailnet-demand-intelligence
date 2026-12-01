@@ -160,7 +160,6 @@ def main() -> None:
         root = Path(td)
         snapshot_path = root / "artifact_snapshot.json"
         snapshot_path.write_text(json.dumps(snapshot, indent=2, default=str))
-        successful_period = datetime.now(timezone.utc).date().isoformat()
         configuration = {
             "api_base_url": api,
             "dashboard_base_url": dashboard,
