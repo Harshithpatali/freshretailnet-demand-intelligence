@@ -580,7 +580,9 @@ def _read_csv_cached(key: str, cache_epoch: int) -> pd.DataFrame:
 
 def _read_csv(key: str) -> pd.DataFrame:
     epoch = int(time.time() // CACHE_TTL_SECONDS)
-    return _read_csv_cached(key, epoch).copy()
+    # Routes treat artifact frames as read-only. A shallow copy preserves an
+    # independent DataFrame wrapper without duplicating every cached column.
+    return _read_csv_cached(key, epoch).copy(deep=False)
 
 
 SERIES_ARTIFACT_KEY = "quantile-model-artifacts/evaluation_quantile_predictions.csv"
