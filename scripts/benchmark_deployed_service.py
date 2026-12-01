@@ -99,7 +99,7 @@ def benchmark_target(name: str, url: str, repeats: int, timeout: float) -> dict:
         "first_request": first,
         "repeat_count": repeats,
         "successful_repeats": sum(
-            1 for x in samples if x["status_code"] is not None and x["status_code"] < 500
+            1 for x in samples if x["status_code"] is not None and 200 <= x["status_code"] < 300
         ),
         "repeat_p50_ms": percentile(latencies, 0.50),
         "repeat_p95_ms": percentile(latencies, 0.95),
@@ -181,8 +181,8 @@ def main() -> None:
         provenance = build_provenance(
             "Deployed API and Dashboard Performance Benchmark",
             {"r2_artifact_snapshot_metadata": snapshot_path},
-            successful_period,
-            successful_period,
+            None,
+            None,
             configuration,
             outputs,
         )
@@ -229,7 +229,7 @@ def main() -> None:
             row for row in targets
             if row["first_request"]["status_code"] is None
             or row["first_request"]["status_code"] >= 500
-            or any(code is None or code >= 500 for code in row["repeat_status_codes"])
+            or any(code is None or code >= 400 for code in row["repeat_status_codes"])
         ]
         missing_artifacts = [x["key"] for x in artifact_sizes if not x["exists"]]
         print(json.dumps(report, indent=2, default=str))
