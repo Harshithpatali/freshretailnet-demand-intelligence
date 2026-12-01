@@ -59,7 +59,7 @@ def main() -> int:
 
     try:
         gh(["auth", "status"])
-        started_at = datetime.now(timezone.utc)
+        previous_run_ids = {item["databaseId"] for item in list_recent_runs(args.branch)}
         print(f"Dispatching {WORKFLOW} on {args.branch} ...", flush=True)
         gh(["workflow", "run", WORKFLOW, "--repo", REPOSITORY, "--ref", args.branch])
 
@@ -67,8 +67,7 @@ def main() -> int:
         deadline = time.monotonic() + 120
         while time.monotonic() < deadline:
             for candidate in list_recent_runs(args.branch):
-                created = datetime.fromisoformat(candidate["createdAt"].replace("Z", "+00:00"))
-                if created >= started_at and candidate.get("headBranch") == args.branch:
+                if candidate["databaseId"] not in previous_run_ids and candidate.get("headBranch") == args.branch:
                     run = candidate
                     break
             if run:
