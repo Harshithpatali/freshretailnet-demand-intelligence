@@ -159,6 +159,39 @@ def test_series_options_returns_store_dropdown_and_store_scoped_products(monkeyp
     assert result["selected_store_id"] == "2"
 
 
+
+def test_series_options_omits_global_product_catalogue_and_null_identifiers(monkeypatch):
+    frame = pd.DataFrame({
+        "store_id": ["s1", "s1", "s2", None, "s2"],
+        "product_id": ["p1", "p2", "p3", "p4", None],
+    })
+    monkeypatch.setattr(api, "_safe_csv", lambda _key: frame)
+
+    initial = api.series_options()
+    scoped = api.series_options(store_id="s1")
+
+    assert initial["store_ids"] == ["s1", "s2"]
+    assert initial["product_ids"] == []
+    assert scoped["product_ids"] == ["p1", "p2"]
+    assert scoped["selected_store_id"] == "s1"
+
+
+def test_filters_excludes_null_identifiers_from_distinct_counts(monkeypatch):
+    frame = pd.DataFrame({
+        "store_id": ["s1", None, "s2"],
+        "product_id": ["p1", "p2", None],
+        "date": ["2024-01-01", "2024-01-02", "2024-01-03"],
+    })
+    monkeypatch.setattr(api, "_safe_csv", lambda _key: frame)
+
+    result = api.filters()
+
+    assert result["rows"] == 3
+    assert result["store_count"] == 1
+    assert result["product_count"] == 1
+    assert result["series_count"] == 1
+
+
 def test_dataset_eda_endpoint_returns_published_report(monkeypatch):
     expected = {"dataset": "FreshRetailNet-50K", "feature_count": 19}
     monkeypatch.setattr(api, "_safe_json", lambda key: expected if key == "dataset-eda/full_dataset_eda.json" else {})
