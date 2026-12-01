@@ -343,6 +343,7 @@ Additional technical details and experiment records are maintained in the reposi
 - [Data ingestion and source setup](docs/DATA_INGESTION.md)
 - [R2 processing](docs/R2_PROCESSING.md)
 - [Application deployment](docs/APP_DEPLOYMENT.md)
+- [Deployed API and dashboard performance benchmark](docs/DEPLOYED_PERFORMANCE_BENCHMARK.md)
 - [Validation and monitoring](docs/VALIDATION_AND_MONITORING.md)
 - [Advanced inventory and forecasting research](docs/ADVANCED_INVENTORY_AND_FORECAST_RESEARCH.md)
 - [Later holdout readiness](docs/LATER_HOLDOUT_READINESS.md)
