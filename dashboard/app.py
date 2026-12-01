@@ -481,6 +481,8 @@ if active_page == "Stakeholder briefing":
         key="stakeholder_focus",
     )
     if st.button("Generate stakeholder brief", type="primary", disabled=not health.get("groq_configured", False)):
+        # Do not leave a previous report on screen if this generation attempt fails.
+        st.session_state.pop("stakeholder_brief_payload", None)
         with st.spinner("Preparing an evidence-grounded briefing from the latest published reports..."):
             try:
                 response = requests.post(
@@ -527,8 +529,8 @@ if active_page == "Stakeholder briefing":
         st.markdown("---")
         st.subheader("Full stakeholder explanation")
         st.caption(
-            "This report is assembled from two separate Groq generations: inventory/service-level "
-            "interpretation, followed by forecasting experiments and model comparisons."
+            "This report is assembled from four bounded Groq calls covering inventory outcomes, "
+            "capacity and distribution diagnostics, forecast comparisons, and statistical evidence."
         )
         st.markdown(payload.get("brief_markdown", "No brief content returned."))
         usage = payload.get("usage", {})
