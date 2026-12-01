@@ -290,9 +290,16 @@ table.frn-data-table tbody tr:hover { background: rgba(73, 217, 197, .065); }
 
 @st.cache_data(ttl=300, show_spinner=False)
 def get_json(path, params=None):
-    response = requests.get(f"{API}{path}", params=params, timeout=90)
+    """Fetch and validate one JSON-object API response; cache successful payloads only."""
+    response = requests.get(f"{API}{path}", params=params, timeout=(5, 90))
     response.raise_for_status()
-    return response.json()
+    try:
+        payload = response.json()
+    except ValueError as exc:
+        raise ValueError(f"The API endpoint {path} returned malformed JSON.") from exc
+    if not isinstance(payload, dict):
+        raise ValueError(f"The API endpoint {path} returned {type(payload).__name__}; expected a JSON object.")
+    return payload
 
 def metric(label, value, help_text=None):
     st.metric(label, value, help=help_text)
@@ -332,7 +339,9 @@ def select_store_product(prefix: str):
     """Render searchable, dependent Store and Product dropdowns."""
     try:
         available = get_json("/api/v1/series/options")
-        store_ids = available.get("store_ids", [])
+        store_ids = available.get("store_ids")
+        if not isinstance(store_ids, list):
+            raise ValueError("The series-options response is missing a valid store_ids list.")
         if not store_ids:
             st.info("No store-product choices are available in the published forecast artifact.")
             return None
@@ -347,9 +356,12 @@ def select_store_product(prefix: str):
                     format_func=lambda value: f"Store {value}",
                     help="Start typing a store ID to find it quickly.",
                 )
-            product_options = get_json(
+            product_payload = get_json(
                 "/api/v1/series/options", {"store_id": str(selected_store)}
-            ).get("product_ids", [])
+            )
+            product_options = product_payload.get("product_ids")
+            if not isinstance(product_options, list):
+                raise ValueError("The series-options response is missing a valid product_ids list.")
             with product_col:
                 if not product_options:
                     st.warning("No evaluation products are available for this store.")
