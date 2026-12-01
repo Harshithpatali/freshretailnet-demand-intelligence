@@ -16,6 +16,7 @@ import polars as pl
 from botocore.config import Config
 from sklearn.metrics import mean_absolute_error, mean_squared_error
 from scripts.feature_availability_audit import DATASET_TARGET_DATE_FLAGS, target_calendar_feature_audit
+from scripts.artifact_provenance import build_provenance, upload_versioned_artifact
 
 RAW = {"train": "raw/train.parquet", "eval": "raw/eval.parquet"}
 OUT = "model-artifacts"
@@ -91,11 +92,12 @@ def metric_pack(y,p):
 def main():
     bucket=env("R2_BUCKET"); s3=r2_client()
     with tempfile.TemporaryDirectory(prefix="frn-model-") as td:
-        root=Path(td); raw_frames={}
+        root=Path(td); raw_frames={}; raw_paths={}
         for split,key in RAW.items():
             local=root/f"{split}.parquet"
             print(f"Downloading {key}")
             s3.download_file(bucket,key,str(local))
+            raw_paths[split]=local
             raw_frames[split]=pl.read_parquet(local)
         # Build lags on combined chronological history so eval uses train context.
         eval_dates=set(raw_frames["eval"].get_column("dt").unique().to_list())
@@ -148,6 +150,30 @@ def main():
                  "stockout_note":"Current-day stock status and hourly sales are excluded from predictors; only lagged stock-status summaries are used. Stock-status coding semantics require source documentation before interpreting direction.",
                  "generated_at_utc":datetime.now(timezone.utc).isoformat()}
         model_path=root/"lightgbm_model.txt"; model.save_model(str(model_path))
+        output_keys=[
+            f"{OUT}/lightgbm_model.txt",
+            f"{OUT}/metrics.json",
+            f"{OUT}/feature_importance.csv",
+            f"{OUT}/evaluation_predictions.csv",
+            f"{OUT}/model_manifest.json",
+        ]
+        provenance=build_provenance(
+            "Point Forecast Model Training",
+            {f"raw/{split}.parquet":path for split,path in raw_paths.items()},
+            str(eval_df["date"].min()), str(eval_df["date"].max()),
+            {
+                "validation_period":{"start":str(min(valid_dates)),"end":str(max(valid_dates))},
+                "evaluation_period":{"start":str(eval_df["date"].min()),"end":str(eval_df["date"].max())},
+                "features":feature_cols,
+                "categorical_features":cat_cols,
+                "best_iteration":int(model.best_iteration),
+                "model_parameters":params,
+                "feature_availability_audit":calendar_availability_audit,
+                "target":"observed sale_amount",
+            },
+            output_keys,
+        )
+        metrics["provenance"]=provenance
         metrics_path=root/"metrics.json"; metrics_path.write_text(json.dumps(metrics,indent=2,default=str))
         importance=pd.DataFrame({"feature":feature_cols,"gain":model.feature_importance(importance_type="gain"),
                                   "split":model.feature_importance(importance_type="split")}).sort_values("gain",ascending=False)
@@ -157,9 +183,14 @@ def main():
                       "seasonal_naive_lag7":eval_base}).to_csv(pred_path,index=False)
         for p in (model_path,metrics_path,imp_path,pred_path):
             key=f"{OUT}/{p.name}"
-            s3.upload_file(str(p),bucket,key,ExtraArgs={"ContentType":"application/json" if p.suffix==".json" else "text/csv" if p.suffix==".csv" else "text/plain"})
-            head=s3.head_object(Bucket=bucket,Key=key)
-            if head["ContentLength"]!=p.stat().st_size: raise RuntimeError(f"R2 upload verification failed: {key}")
-            print(f"Verified s3://{bucket}/{key} ({p.stat().st_size:,} bytes)")
+            typ="application/json" if p.suffix==".json" else "text/csv" if p.suffix==".csv" else "text/plain"
+            destinations=upload_versioned_artifact(s3,bucket,p,key,typ,provenance)
+            print(f"Published stable and immutable copies: {destinations[0]} ; {destinations[1]}")
+        manifest_path=root/"model_manifest.json"
+        manifest_path.write_text(json.dumps(provenance,indent=2,sort_keys=True,default=str))
+        destinations=upload_versioned_artifact(
+            s3,bucket,manifest_path,f"{OUT}/model_manifest.json","application/json",provenance
+        )
+        print(f"Published model provenance manifest: {destinations[0]} ; {destinations[1]}")
         print(json.dumps(metrics,indent=2,default=str))
 if __name__=="__main__": main()
