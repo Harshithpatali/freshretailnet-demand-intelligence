@@ -13,6 +13,15 @@ if str(ROOT) not in sys.path:
 from api import main as api
 
 
+def _series_pairs_for_test(frame):
+    return (
+        frame.dropna(subset=["store_id", "product_id"])[["store_id", "product_id"]]
+        .astype(str).drop_duplicates()
+        .sort_values(["store_id", "product_id"])
+        .reset_index(drop=True)
+    )
+
+
 def test_safe_json_returns_artifact(monkeypatch):
     monkeypatch.setattr(api, "_read_json", lambda key: {"artifact": key})
     assert api._safe_json("metrics.json") == {"artifact": "metrics.json"}
@@ -112,6 +121,7 @@ def test_filters_returns_compact_metadata_without_series_payload(monkeypatch):
         "date": ["2024-01-01", "2024-01-02", "2024-01-01"],
     })
     monkeypatch.setattr(api, "_safe_csv", lambda _key: frame)
+    monkeypatch.setattr(api, "_series_pairs", lambda: _series_pairs_for_test(frame))
     result = api.filters()
     assert result["series_count"] == 3
     assert result["store_count"] == 2
@@ -125,6 +135,7 @@ def test_series_search_filters_and_paginates_on_server(monkeypatch):
         "product_id": ["p1", "p2", "p1", "p1", "p3"],
     })
     monkeypatch.setattr(api, "_safe_csv", lambda _key: frame)
+    monkeypatch.setattr(api, "_series_pairs", lambda: _series_pairs_for_test(frame))
     result = api.search_series(q="p1", offset=1, limit=1)
     assert result["total"] == 3
     assert result["rows"] == [{"store_id": "s2", "product_id": "p1"}]
@@ -151,6 +162,7 @@ def test_series_options_returns_store_dropdown_and_store_scoped_products(monkeyp
         "product_id": ["p3", "p2", "p1", "p4", "p5", "p2"],
     })
     monkeypatch.setattr(api, "_safe_csv", lambda _key: frame)
+    monkeypatch.setattr(api, "_series_pairs", lambda: _series_pairs_for_test(frame))
 
     result = api.series_options(store_id="2")
 
@@ -166,6 +178,7 @@ def test_series_options_omits_global_product_catalogue_and_null_identifiers(monk
         "product_id": ["p1", "p2", "p3", "p4", None],
     })
     monkeypatch.setattr(api, "_safe_csv", lambda _key: frame)
+    monkeypatch.setattr(api, "_series_pairs", lambda: _series_pairs_for_test(frame))
 
     initial = api.series_options()
     scoped = api.series_options(store_id="s1")
@@ -183,6 +196,7 @@ def test_filters_excludes_null_identifiers_from_distinct_counts(monkeypatch):
         "date": ["2024-01-01", "2024-01-02", "2024-01-03"],
     })
     monkeypatch.setattr(api, "_safe_csv", lambda _key: frame)
+    monkeypatch.setattr(api, "_series_pairs", lambda: _series_pairs_for_test(frame))
 
     result = api.filters()
 
