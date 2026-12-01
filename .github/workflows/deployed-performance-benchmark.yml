@@ -43,13 +43,3 @@ jobs:
           python -m py_compile scripts/benchmark_deployed_service.py scripts/artifact_provenance.py
       - name: Probe deployed API, dashboard and R2 artifact sizes
         run: python -u scripts/benchmark_deployed_service.py
-      - name: Retain benchmark report
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: deployed-performance-benchmark
-          path: |
-            performance/deployed_service_benchmark.json
-            performance/deployed_service_benchmark_targets.csv
-            performance/deployed_service_benchmark_artifacts.csv
-          if-no-files-found: ignore
