@@ -64,7 +64,13 @@ Forecast outputs are also used in inventory-policy simulations and a service-lev
 
 In the reported simulation, the calibrated P90 policy achieved a higher fill rate than the baseline policy, but also incurred a higher simulated total cost under the assumptions used. These are model-based scenario results, not observed operational outcomes or verified financial savings.
 
-Detailed evaluation outputs and experiment reports are available in [docs/results/](docs/results/) and [the advanced inventory and forecast research notes](docs/ADVANCED_INVENTORY_AND_FORECAST_RESEARCH.md).\n\n### External temporal validation and model decision\n\nA separate public cohort, FreshRetailNet-LT v1.0, was ingested and audited: 7,869,549 training rows, 70,000 official evaluation rows, 19 fields, zero audited nulls and zero stock-count or daily/hourly sales reconciliation failures. A five-fold rolling evaluation covered 3,000 store-product series and 70 target dates. The calibrated challenger did **not** consistently beat the seasonal-naive baseline: MAE and WAPE were slightly worse at 1-, 7- and 14-day horizons. The current decision is **do not promote the challenger**. This external cohort is not the original FreshRetailNet-50K population; keep its metrics separate from the original benchmark.\n\nSee the [executive model decision report](docs/EXECUTIVE_DECISION_REPORT.md), [stockout-censored demand explanation](docs/STOCKOUT_CENSORED_DEMAND.md), and [one-command evaluation guide](docs/ONE_COMMAND_EVALUATION.md).
+Detailed evaluation outputs and experiment reports are available in [docs/results/](docs/results/) and [the advanced inventory and forecast research notes](docs/ADVANCED_INVENTORY_AND_FORECAST_RESEARCH.md).
+
+### External temporal validation and model decision
+
+A separate public cohort, FreshRetailNet-LT v1.0, was ingested and audited: 7,869,549 training rows, 70,000 official evaluation rows, 19 fields, zero audited nulls and zero stock-count or daily/hourly sales reconciliation failures. A five-fold rolling evaluation covered 3,000 store-product series and 70 target dates. The calibrated challenger did **not** consistently beat the seasonal-naive baseline: MAE and WAPE were slightly worse at 1-, 7- and 14-day horizons. The current decision is **do not promote the challenger**. This external cohort is not the original FreshRetailNet-50K population; keep its metrics separate from the original benchmark.
+
+See the [executive model decision report](docs/EXECUTIVE_DECISION_REPORT.md), [stockout-censored demand explanation](docs/STOCKOUT_CENSORED_DEMAND.md), and [one-command evaluation guide](docs/ONE_COMMAND_EVALUATION.md).
 
 ---
 
@@ -183,7 +189,8 @@ The existing project structure is organized by application layer and workflow re
 | Path | Description |
 |---|---|
 | `api/main.py` | FastAPI application and artifact-serving endpoints |
-| `dashboard/app.py` | Streamlit dashboard and page-level application logic |\n| `dashboard/pages/1_Executive_Decision_Brief.py` | External validation executive decision dashboard |
+| `dashboard/app.py` | Streamlit dashboard and page-level application logic |
+| `dashboard/pages/1_Executive_Decision_Brief.py` | External validation executive decision dashboard |
 | `dashboard/presentation.py` | Helpers for presenting structured API data |
 | `src/train_model.py` | Point-forecast model training |
 | `src/train_quantile_models.py` | Quantile forecasting and interval calibration |
@@ -347,7 +354,10 @@ Additional technical details and experiment records are maintained in the reposi
 - [Validation backlog and promotion status](docs/VALIDATION_BACKLOG_STATUS.md)
 - [Validation and monitoring](docs/VALIDATION_AND_MONITORING.md)
 - [Advanced inventory and forecasting research](docs/ADVANCED_INVENTORY_AND_FORECAST_RESEARCH.md)
-- [FreshRetailNet-LT external temporal validation and inventory results](docs/FRESHRETAILNET_LT_VALIDATION.md)\n- [Executive model decision report](docs/EXECUTIVE_DECISION_REPORT.md)\n- [Stockout-censored demand explanation](docs/STOCKOUT_CENSORED_DEMAND.md)\n- [One-command external evaluation guide](docs/ONE_COMMAND_EVALUATION.md)
+- [FreshRetailNet-LT external temporal validation and inventory results](docs/FRESHRETAILNET_LT_VALIDATION.md)
+- [Executive model decision report](docs/EXECUTIVE_DECISION_REPORT.md)
+- [Stockout-censored demand explanation](docs/STOCKOUT_CENSORED_DEMAND.md)
+- [One-command external evaluation guide](docs/ONE_COMMAND_EVALUATION.md)
 - [Later holdout readiness](docs/LATER_HOLDOUT_READINESS.md)
 - [Synthetic small-data demonstration](docs/SMALL_DATA_DEMO.md)
 - [Experiment results](docs/results/)
