@@ -86,8 +86,8 @@ This result supersedes neither the original quantile benchmark nor the seven-day
 
 ## Feature-contract v1 rerun — 9 December 2026
 
-**Workflow:** [Train FreshRetailNet Quantile Forecasts #48269725531](https://github.com/Harshithpatali/freshretailnet-demand-intelligence/actions/runs/48269725531)  
-**Commit:** `2b126c6609d0f5e4251eebbd65f7e168933432bb`  
+**Workflow:** [Train FreshRetailNet Quantile Forecasts #48269725531](https://github.com/Harshithpatali/freshretailnet-demand-intelligence/actions/runs/48277851374)  
+**Commit:** `43e814ba8a986d075103b9ef6847df3807fe7f03`  
 **Feature contract:** `2026-12-09-v1`  
 **Status:** training and artifact publication succeeded; feature availability audit passed.
 
