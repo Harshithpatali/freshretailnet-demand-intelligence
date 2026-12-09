@@ -110,7 +110,7 @@ def target_calendar_feature_audit(dataset_columns, selected_features=None) -> di
         "feature_contract_passed": not unknown and not selected_unverified,
         "excluded_reason": (
             "Discount and target-day weather/calendar measurements have no "
-            "documented timestamped publication contract in the source dataset. "
+            "documented publication time or timestamped issue-time contract in the source dataset. "
             "They are excluded until availability before the forecast issue time "
             "is evidenced. Current-day sales and stock observations are also "
             "excluded; only historical lagged values are admitted."
