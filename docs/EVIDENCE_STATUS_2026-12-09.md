@@ -2,7 +2,8 @@
 
 **As of:** 9 December 2026  
 **Repository:** Harshithpatali/freshretailnet-demand-intelligence  
-**Reviewed main commit:** 43e814ba8a986d075103b9ef6847df3807fe7f03
+**Model/API release commit tested by the successful training and Render deployment:** 43e814ba8a986d075103b9ef6847df3807fe7f03
+**Evidence documentation commits on main:** README e55a06c, validation guide d001218, external decision report d012da1, consolidated status 1acca98.
 
 A successful workflow means the job ran and artifacts were published. It does not mean the model met a calibration target, the optimizer met an SLA, a later holdout exists, or a public application passed an HTTP smoke test.
 
@@ -101,7 +102,7 @@ Render service freshretailnet-demand-intelligence is configured for branch main 
 - Render build and deploy events: succeeded
 - Runtime: Uvicorn process started and FastAPI application startup completed
 
-The API source exposes /health and /ready. However, an independent HTTP response could not be captured in this environment: browser access to the Render and Streamlit hostnames failed, and shell curl could not resolve those hostnames. Render request logs showed no requests to /health, /ready or the Streamlit page during the inspection window. Therefore deployment is confirmed at Render control-plane/runtime level, but **API endpoint and Streamlit user-flow smoke tests remain unverified**.
+The API source exposes /health and /ready. Render's healthCheckPath is currently unset; its runtime log shows the platform's HEAD / and GET / requests returned 404 because no root route is defined. An independent response from /health, /ready and Streamlit could not be captured in this execution environment: browser access and shell DNS lookup failed, and Render request logs showed no externally generated requests to those paths. Deployment is confirmed at Render control-plane/runtime level, but **API endpoint and Streamlit user-flow smoke tests remain unverified**. A live HTTP smoke workflow is being added to the repository to make those checks repeatable.
 
 Links: [Render API](https://freshretailnet-demand-intelligence.onrender.com) · [Streamlit dashboard](https://freshretailnet-demand-intelligence-v1.streamlit.app/).
 
