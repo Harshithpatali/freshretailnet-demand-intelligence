@@ -8,6 +8,7 @@ from src.inventory_optimizer import (
     lognormal_expected_leftover,
     lognormal_expected_shortage,
     optimize_store_orders,
+    _candidate_table,
 )
 from scripts.optimized_inventory_decision_engine import (
     attach_inventory_segments,
@@ -116,6 +117,33 @@ def test_seven_day_residual_calibration_uses_robust_tier_shrinkage():
     outlier_row = calibrated.loc[calibrated["product_id"] == "p1"].iloc[0]
     assert abs(outlier_row["shrunk_residual_bias_7d"]) < 25.0
     assert outlier_row["store_size_segment"] == "large"
+
+
+
+def test_empirical_bootstrap_candidate_uses_calibration_samples_directly():
+    import json
+
+    row = _one_sku(mean=10.0, std=8.0).iloc[0].copy()
+    row["empirical_demand_samples_json"] = json.dumps([5.0, 5.0, 5.0, 5.0, 30.0])
+    candidates = _candidate_table(
+        row, max_options=60, distribution_method="empirical_bootstrap"
+    )
+    option = candidates.loc[candidates["order_qty"] == 20.0].iloc[0]
+    assert option["distribution_mean"] == pytest.approx(10.0)
+    assert option["expected_shortage"] == pytest.approx(2.0)
+    assert option["expected_leftover"] == pytest.approx(12.0)
+    assert option["cycle_service_level"] == pytest.approx(0.80)
+    assert option["expected_fulfilled"] == pytest.approx(8.0)
+
+
+def test_empirical_bootstrap_rejects_calibration_sample_mean_mismatch():
+    import json
+
+    row = _one_sku(mean=10.0, std=2.0).iloc[0].copy()
+    row["empirical_demand_samples_json"] = json.dumps([5.0, 5.0, 5.0, 5.0, 5.0])
+    with pytest.raises(ValueError, match="sample mean must match demand_mean"):
+        _candidate_table(row, max_options=60, distribution_method="empirical_bootstrap")
+
 
 
 def test_lognormal_empirical_and_conformal_distribution_diagnostics_are_scored():
