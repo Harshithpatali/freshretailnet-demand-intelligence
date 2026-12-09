@@ -1640,6 +1640,43 @@ if active_page == "Service-level optimizer":
                 st.info(f"Distribution diagnostics have not been published: {exc}")
 
             try:
+                policy_comparison = pd.DataFrame(
+                    get_json("/api/v1/inventory/optimizer/distribution-policies").get("rows", [])
+                )
+                if not policy_comparison.empty:
+                    selected_policies = policy_comparison[
+                        policy_comparison["scenario"].astype(str) == chosen_scenario
+                    ].copy()
+                    st.markdown("#### Inventory policy: lognormal versus empirical demand")
+                    if not selected_policies.empty:
+                        selected_policies["theoretical_expected_fill_pct"] = (
+                            pd.to_numeric(selected_policies["theoretical_expected_fill_rate"], errors="coerce") * 100
+                        )
+                        selected_policies["later_empirical_fill_pct"] = (
+                            pd.to_numeric(selected_policies["empirical_fill_rate"], errors="coerce") * 100
+                        )
+                        selected_policies["target_fill_pct"] = (
+                            pd.to_numeric(selected_policies["target_fill_rate"], errors="coerce") * 100
+                        )
+                        policy_cols = [
+                            "distribution_method", "target_fill_pct",
+                            "theoretical_expected_fill_pct", "later_empirical_fill_pct",
+                            "empirical_cycle_service_level", "empirical_service_target_met",
+                            "capacity_limited_store_count", "total_simulated_cost",
+                        ]
+                        compact_table(selected_policies[
+                            [column for column in policy_cols if column in selected_policies]
+                        ], 220)
+                        st.caption(
+                            "Both distributions are calibrated on the five earlier FreshRetailNet-LT windows "
+                            "and evaluated on five later non-overlapping windows. The empirical candidate "
+                            "has only five samples per SKU; it remains experimental and is not promoted unless "
+                            "later empirical fill and simulated cost improve."
+                        )
+            except Exception as exc:
+                st.info(f"Inventory distribution-policy comparison has not been published yet: {exc}")
+
+            try:
                 segment_rows = pd.DataFrame(
                     get_json("/api/v1/inventory/optimizer/segments").get("rows", [])
                 )
