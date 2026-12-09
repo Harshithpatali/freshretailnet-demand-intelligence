@@ -177,6 +177,47 @@ def test_target_date_feature_audit_excludes_uncertified_dataset_flags():
 
 
 
+
+def test_calibration_level_sensitivity_fits_validation_only_and_reports_exposure_width():
+    from src.train_quantile_models import calibration_level_sensitivity
+
+    validation = {
+        0.10: np.array([1.0, 2.0, 3.0, 4.0, 5.0, 6.0]),
+        0.50: np.array([2.0, 3.0, 4.0, 5.0, 6.0, 7.0]),
+        0.90: np.array([3.0, 4.0, 5.0, 6.0, 7.0, 8.0]),
+    }
+    evaluation = {q: values.copy() for q, values in validation.items()}
+    yv = np.array([2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+    ye = np.array([2.0, 3.0, 4.0, 20.0, 21.0, 22.0])
+    validation_exposure = np.array([0, 0, 1, 1, 16, 16])
+    evaluation_exposure = np.array([0, 0, 1, 1, 16, 16])
+
+    result = calibration_level_sensitivity(
+        yv, validation, ye, evaluation,
+        validation_exposure, evaluation_exposure,
+        nominal_levels=(0.80, 0.90, 0.95),
+    )
+    overall = result[result["scope"] == "overall"].sort_values("nominal_coverage_pct")
+    assert overall["validation_adjustment"].is_monotonic_increasing
+    assert set(result["fit_split"]) == {"chronological_validation_only"}
+    assert {"16_hours", "0_hours"} <= set(result["exposure_group"])
+    assert result["evaluation_mean_interval_width"].ge(0).all()
+    assert result["evaluation_coverage_pct"].between(0, 100).all()
+
+    shifted_eval = ye + 1000.0
+    rerun = calibration_level_sensitivity(
+        yv, validation, shifted_eval, evaluation,
+        validation_exposure, evaluation_exposure,
+        nominal_levels=(0.80, 0.90, 0.95),
+    )
+    assert np.allclose(
+        overall["validation_adjustment"].to_numpy(),
+        rerun[rerun["scope"] == "overall"].sort_values("nominal_coverage_pct")[
+            "validation_adjustment"
+        ].to_numpy(),
+    )
+
+
 def test_conditional_conformal_uses_prior_exposure_and_shrinks_small_groups():
     y = np.concatenate([np.ones(100), np.full(100, 5.0)])
     lower = np.zeros(200)
