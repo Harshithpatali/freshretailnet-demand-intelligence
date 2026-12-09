@@ -85,6 +85,14 @@ This is a candidate calibration method, not a production promotion. A higher 16+
 
 Run: **Train FreshRetailNet Quantile Forecasts**. Review `conditional_conformal_calibration` in the R2 quantile metrics and the conditional coverage/width comparison in the dashboard.
 
+## 5B. Conformal radius sensitivity for under-covered stockout segments
+
+The quantile training workflow now evaluates validation-fitted split-conformal radii at **80%, 85%, 90% and 95% nominal levels**. For every level, the radius is estimated from the chronological validation residuals only and then applied unchanged to the held-out evaluation predictions.
+
+The report includes overall held-out coverage and interval width, plus post-hoc breakdowns by the contemporaneous evaluation stockout-exposure buckets. Target-day exposure is used only to diagnose subgroup coverage; it does not select the interval at prediction time. This experiment tests the coverage/width trade-off. It does not guarantee that widening the interval resolves temporal under-coverage, and the 16h+ bucket remains a release blocker for high-stockout service use until empirical evidence supports a usable interval.
+
+The workflow publishes `quantile-model-artifacts/calibration_level_sensitivity.csv`. Compare held-out coverage and width together; do not promote a wider interval based on coverage alone or tune against the held-out evaluation labels.
+
 ## 5A. Service-level optimizer: predicted versus empirical fill
 
 The last verified **Service-Level Inventory Decision Optimization** workflow is [run #46145312984](https://github.com/Harshithpatali/freshretailnet-demand-intelligence/actions/runs/46145312984), completed on 28 November 2026. The optimizer implementation reads the separate **FreshRetailNet-LT** rolling-backtest population (freshretailnet-lt-segment-backtest-artifacts); these results must not be pooled with the original FreshRetailNet-50K point/quantile evaluation.
@@ -98,6 +106,14 @@ The last verified **Service-Level Inventory Decision Optimization** workflow is 
 The optimizer labelled 785 stores in the balanced scenario as expected to meet the target, but the aggregate empirical fill still failed the 90% target. The constrained scenarios were capacity-limited at every store. The requested or model-expected service level is not the realized fill rate. Do not describe these scenarios as meeting a 90% or 95% SLA.
 
 A separate, newer FreshRetailNet-LT 70-day scenario workflow [#48277852176](https://github.com/Harshithpatali/freshretailnet-demand-intelligence/actions/runs/48277852176) reported baseline versus calibrated-specialist fill rates of 90.50% vs 90.29% (1-day lead/1-day review), 88.38% vs 88.06% (3-day lead/1-day review), 84.58% vs 84.07% (7-day lead/1-day review), and 67.06% vs 66.69% (7-day lead/7-day review with capacity and pack-size constraints). The calibrated specialist did not improve fill in these scenarios. All results are simulations against observed-sales proxies under illustrative assumptions, not operational guarantees.
+
+## 5C. Empirical demand-distribution challenger for the inventory MILP
+
+The inventory engine now retains the moment-matched lognormal as its reference distribution and runs a separate **empirical-bootstrap candidate**. For each store-product series, the challenger uses the five prior, non-overlapping seven-day calibration-window protection-demand samples directly to estimate expected shortage, leftover and cycle service at each candidate stock level. The sample support is non-negative and recentered to the calibrated demand mean so the expected-fill denominator remains consistent.
+
+The candidate is optimized under the same cost, pack, MOQ, storage and replenishment assumptions as the reference, then scored on the five later, disjoint seven-day windows. The output `inventory_optimizer_distribution_policy_comparison.csv` compares theoretical expected fill with later empirical fill, cycle service, capacity-limited stores and simulated cost for each scenario and distribution method.
+
+Five samples per series give weak tail resolution. This is a challenger diagnostic, not an automatic replacement for the lognormal reference. Do not promote unless later-window empirical fill and cost improve consistently and capacity constraints are still satisfied. The population is FreshRetailNet-LT and remains separate from FreshRetailNet-50K.
 
 ## 6. Later untouched evaluation
 
