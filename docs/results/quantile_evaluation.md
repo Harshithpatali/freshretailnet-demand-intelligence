@@ -1,5 +1,7 @@
 # Quantile forecast and interval evaluation
 
+> **Current headline:** see the final section, **Feature-contract v1 rerun — 9 December 2026**, linked to main-branch run #48277851374. The earlier run and coverage tables in this file are retained as historical pre-contract experiment records and must not be presented as the current result.
+
 ## Evaluation setup
 
 | Field | Value |
