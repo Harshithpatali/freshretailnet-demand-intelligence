@@ -46,12 +46,12 @@ The point-forecast model was evaluated on the held-out evaluation period from **
 
 | Metric | LightGBM | Seasonal-naive baseline | Relative improvement |
 |---|---:|---:|---:|
-| **WAPE** | **32.60%** | 42.12% | **22.6% lower** |
-| MAE | **0.367** | 0.475 | **22.6% lower** |
-| RMSE | **0.610** | 0.793 | **23.1% lower** |
-| Bias | **+0.46%** | -6.67% | Near-zero aggregate model bias |
+| **WAPE** | **35.23%** | 41.83% | **15.8% lower** |
+| MAE | **0.420** | 0.499 | **15.8% lower** |
+| RMSE | **0.721** | 0.836 | **13.7% lower** |
+| Bias | **+2.11%** | +0.28% | Small positive aggregate model bias |
 
-These are the feature-contract v1 results from [the successful point-forecast training run](https://github.com/Harshithpatali/freshretailnet-demand-intelligence/actions/runs/48270259824). The seven-day evaluation spans 26 June to 2 July 2024 and contains 350,000 rows. The dataset target is globally normalized observed sales, not raw physical units or revenue.
+These are the held-out feature-contract v1 results from [the successful point-forecast training run](https://github.com/Harshithpatali/freshretailnet-demand-intelligence/actions/runs/48270259824). The seven-day evaluation spans 26 June to 2 July 2024 and contains 350,000 rows. Validation performance was stronger (MAE 0.367, WAPE 32.60%), but those are not the headline held-out results. The dataset target is globally normalized observed sales, not raw physical units or revenue.
 
 ### Quantile forecasting
 
