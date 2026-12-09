@@ -2,7 +2,7 @@
 
 **As of:** 9 December 2026  
 **Repository:** Harshithpatali/freshretailnet-demand-intelligence  
-**Main-branch evidence snapshot:** `bba1739c9a6f9996b8357e71f58f5f38f3e81e2a`  
+**Evidence source:** current main-branch artifacts and the linked, provenance-tagged workflow runs below  
 **Primary point-model baseline commit:** `43e814ba8a986d075103b9ef6847df3807fe7f03`  
 **Quantile sensitivity run:** [#48314047196](https://github.com/Harshithpatali/freshretailnet-demand-intelligence/actions/runs/48314047196)  
 **Inventory distribution comparison run:** [#48314363755](https://github.com/Harshithpatali/freshretailnet-demand-intelligence/actions/runs/48314363755)
