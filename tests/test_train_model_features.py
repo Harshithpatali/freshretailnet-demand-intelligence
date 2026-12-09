@@ -113,3 +113,29 @@ def test_feature_contract_fails_closed_on_unreviewed_source_column():
 def test_feature_selector_rejects_missing_required_history():
     with pytest.raises(ValueError, match="Required forecast-safe features are missing"):
         forecast_feature_columns({"store_id", "product_id", "day_of_week"})
+
+
+
+def test_quantile_model_uses_same_allowlist_and_only_prior_stockout_context():
+    from src.train_quantile_models import make_features
+
+    frame = _daily_frame().with_columns(
+        pl.lit(0).alias("stock_hour6_22_cnt"),
+        pl.lit(0.9).alias("discount"),
+        pl.lit(2.0).alias("precpt"),
+        pl.lit(18.0).alias("avg_temperature"),
+        pl.lit(70.0).alias("avg_humidity"),
+        pl.lit(1.5).alias("avg_wind_level"),
+        pl.lit(1).alias("holiday_flag"),
+        pl.lit(1).alias("activity_flag"),
+    )
+    result = make_features(frame)
+    model_features = set(forecast_feature_columns(
+        result.columns, include_stockout_context=True
+    ))
+    assert {"stockout_hours_lag_1", "stockout_hours_roll_max_7"} <= model_features
+    assert not {
+        "discount", "precpt", "avg_temperature", "avg_humidity",
+        "avg_wind_level", "holiday_flag", "activity_flag",
+        "stock_hour6_22_cnt", "hours_sale", "hours_stock_status",
+    }.intersection(model_features)
