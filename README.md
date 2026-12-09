@@ -46,11 +46,12 @@ The point-forecast model was evaluated on the held-out evaluation period from **
 
 | Metric | LightGBM | Seasonal-naive baseline | Relative improvement |
 |---|---:|---:|---:|
-| **WAPE** | **32.42%** | 41.83% | **22.5% lower** |
-| MAE | 0.387 | 0.499 | 22.5% lower |
-| RMSE | 0.679 | 0.836 | 18.8% lower |
+| **WAPE** | **32.60%** | 42.12% | **22.6% lower** |
+| MAE | **0.367** | 0.475 | **22.6% lower** |
+| RMSE | **0.610** | 0.793 | **23.1% lower** |
+| Bias | **+0.46%** | -6.67% | Near-zero aggregate model bias |
 
-The previously published LightGBM model improved on the seasonal-naive benchmark across the reported error metrics. Its aggregate bias was approximately **−5.40%**. These figures pre-date the stricter feature contract described below; do not treat them as the current model score until the new point-forecast training run completes.
+These are the feature-contract v1 results from [the successful point-forecast training run](https://github.com/Harshithpatali/freshretailnet-demand-intelligence/actions/runs/48270259824). The seven-day evaluation spans 26 June to 2 July 2024 and contains 350,000 rows. The dataset target is globally normalized observed sales, not raw physical units or revenue.
 
 ### Quantile forecasting
 
@@ -107,7 +108,7 @@ These analyses are descriptive. In particular, differences across discount, cale
 
 The point and quantile training pipelines use an explicit feature allowlist rather than admitting every source column that is not on a denylist. The allowed predictors are static entity identifiers, deterministic calendar fields and historical sales/stock features shifted to precede the forecast date. Target-day discount, realized weather, holiday and activity fields are excluded because the public source files do not provide timestamped evidence that these values were available at the forecast issue time. New source columns fail closed until their availability is reviewed.
 
-The feature contract is versioned and recorded in training metrics/manifests. The published headline results in this README were generated before this stricter contract was added; rerun the point and quantile training workflows before treating those results as the score of the current feature specification. A lower score after excluding unverified inputs is preferable to reporting an operationally invalid forecast.
+The feature contract is versioned and recorded in training metrics/manifests. Both point and quantile models have been retrained under contract `2026-12-09-v1`; the headline point metrics above come from the new run. The interval results remain below target and are explicitly not promoted.
 
 ### Feature engineering and temporal validation
 
