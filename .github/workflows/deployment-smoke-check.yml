@@ -41,6 +41,16 @@ jobs:
           overview="$(curl --fail --silent --show-error --location --retry 12 --retry-all-errors --retry-delay 10 --max-time 25 "$API_BASE_URL/api/v1/overview")"
           python -c 'import json,sys; p=json.loads(sys.argv[1]); status=p.get("artifact_status", {}); required=("point_forecast", "quantile_forecast"); missing=[k for k in required if status.get(k, {}).get("available") is not True]; assert not missing, {"missing_or_unavailable": missing, "artifact_status": status}; print("Point and quantile artifacts are available through the API")' "$overview"
 
+      - name: Check calibration and inventory decision diagnostics through API
+        shell: bash
+        run: |
+          set -euo pipefail
+          calibration="$(curl --fail --silent --show-error --location --retry 5 --retry-all-errors --retry-delay 5 --max-time 25 "$API_BASE_URL/api/v1/monitoring/forecast-quality/calibration-sensitivity")"
+          python -c 'import json,sys; p=json.loads(sys.argv[1]); rows=p.get("rows", []); assert p.get("total", 0) >= 14 and rows, p; assert all(r.get("fit_split") == "chronological_validation_only" for r in rows), p; levels={float(r["nominal_coverage_pct"]) for r in rows}; assert {80.0,85.0,90.0,95.0}.issubset(levels), levels; assert any(r.get("exposure_group") == "16_hours" and float(r["nominal_coverage_pct"]) == 95.0 for r in rows), "16h+ sensitivity row missing"; print("Validation-fitted calibration sensitivity is available through the API")' "$calibration"
+
+          inventory="$(curl --fail --silent --show-error --location --retry 5 --retry-all-errors --retry-delay 5 --max-time 25 "$API_BASE_URL/api/v1/inventory/optimizer/distribution-policies")"
+          python -c 'import json,sys; p=json.loads(sys.argv[1]); rows=p.get("rows", []); assert p.get("total") == 6 and len(rows) == 6, p; methods={r.get("distribution_method") for r in rows}; assert methods == {"moment_lognormal", "empirical_bootstrap"}, methods; scenarios={r.get("scenario") for r in rows}; assert scenarios == {"balanced_90pct", "constrained_90pct", "tight_95pct"}, scenarios; assert all("empirical_fill_rate" in r and "total_simulated_cost" in r for r in rows), p; print("Lognormal and empirical inventory policy comparisons are available through the API")' "$inventory"
+
       - name: Install Chromium for browser-based Streamlit verification
         run: |
           python -m pip install --disable-pip-version-check playwright
