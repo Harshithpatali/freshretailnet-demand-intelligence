@@ -103,6 +103,12 @@ The project includes dataset-level profiling and exploratory analysis for the so
 
 These analyses are descriptive. In particular, differences across discount, calendar or stockout groups are not interpreted as causal effects.
 
+### Forecast-time feature contract
+
+The point and quantile training pipelines use an explicit feature allowlist rather than admitting every source column that is not on a denylist. The allowed predictors are static entity identifiers, deterministic calendar fields and historical sales/stock features shifted to precede the forecast date. Target-day discount, realized weather, holiday and activity fields are excluded because the public source files do not provide timestamped evidence that these values were available at the forecast issue time. New source columns fail closed until their availability is reviewed.
+
+The feature contract is versioned and recorded in training metrics/manifests. The published headline results in this README were generated before this stricter contract was added; rerun the point and quantile training workflows before treating those results as the score of the current feature specification. A lower score after excluding unverified inputs is preferable to reporting an operationally invalid forecast.
+
 ### Feature engineering and temporal validation
 
 The forecasting pipeline uses chronological lag and rolling-history features. The feature design excludes same-day sales and stock observations from predictors, helping prevent information from the forecast target period from leaking into the model.
