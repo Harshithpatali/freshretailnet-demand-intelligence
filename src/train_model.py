@@ -15,7 +15,11 @@ import pandas as pd
 import polars as pl
 from botocore.config import Config
 from sklearn.metrics import mean_absolute_error, mean_squared_error
-from scripts.feature_availability_audit import (\n    forecast_feature_columns, target_calendar_feature_audit, validate_known_dataset_schema,\n)
+from scripts.feature_availability_audit import (
+    forecast_feature_columns,
+    target_calendar_feature_audit,
+    validate_known_dataset_schema,
+)
 from scripts.artifact_provenance import build_provenance, upload_versioned_artifact
 
 RAW = {"train": "raw/train.parquet", "eval": "raw/eval.parquet"}
