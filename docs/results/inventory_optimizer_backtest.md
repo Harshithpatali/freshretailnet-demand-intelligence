@@ -49,7 +49,7 @@ The most important research finding is demand-distribution miscalibration and/or
 Next experiments should:
 1. report SKU/store calibration of seven-day forecast residuals and demand variance before optimization;
 2. compare residual-variance shrinkage strengths and robust uncertainty multipliers;
-3. test empirical/conformal protection-period quantiles as alternatives to the lognormal approximation;
+3. retain the lognormal reference for now; the five-sample empirical-bootstrap challenger did not improve fill, so revisit distribution alternatives only with more independent calibration periods or better pooled residual support;
 4. quantify service-level gaps across store-size and demand-pattern strata;
 5. test the optimizer against retailer-supplied capacity, SKU volume, pack, MOQ and cost data.
 
