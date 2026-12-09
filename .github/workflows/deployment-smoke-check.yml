@@ -58,33 +58,54 @@ jobs:
 
           with sync_playwright() as playwright:
               browser = playwright.chromium.launch()
-              page = browser.new_page(viewport={"width": 1440, "height": 1000})
+              context = browser.new_context(
+                  viewport={"width": 1440, "height": 1000},
+                  user_agent=(
+                      "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+                      "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+                  ),
+                  locale="en-US",
+              )
+              page = context.new_page()
               response = page.goto(
                   os.environ["STREAMLIT_URL"],
                   wait_until="domcontentloaded",
                   timeout=180_000,
               )
+              status = None if response is None else response.status
+              print(f"Initial navigation status: {status}; final URL: {page.url}")
               if response is None or response.status != 200:
-                  status = None if response is None else response.status
                   raise RuntimeError(f"Streamlit browser navigation returned HTTP {status}; URL={page.url}")
 
-              page.wait_for_selector(
-                  '[data-testid="stAppViewContainer"]',
-                  state="visible",
-                  timeout=120_000,
-              )
-              page.get_by_text(
-                  "From demand signals to better decisions",
-                  exact=False,
-              ).wait_for(state="visible", timeout=120_000)
-              page.get_by_text(
-                  "API readiness: ready",
-                  exact=False,
-              ).wait_for(state="visible", timeout=120_000)
-              page.get_by_text(
-                  "Evaluation MAE",
-                  exact=False,
-              ).wait_for(state="visible", timeout=120_000)
+              try:
+                  page.wait_for_selector(
+                      '[data-testid="stAppViewContainer"]',
+                      state="visible",
+                      timeout=45_000,
+                  )
+                  page.get_by_text(
+                      "From demand signals to better decisions",
+                      exact=False,
+                  ).wait_for(state="visible", timeout=45_000)
+                  page.get_by_text(
+                      "API readiness: ready",
+                      exact=False,
+                  ).wait_for(state="visible", timeout=45_000)
+                  page.get_by_text(
+                      "Evaluation MAE",
+                      exact=False,
+                  ).wait_for(state="visible", timeout=45_000)
+              except Exception as exc:
+                  print(f"Dashboard UI assertion failed: {type(exc).__name__}: {exc}")
+                  print(f"Final browser URL: {page.url}")
+                  print(f"Page title: {page.title()}")
+                  try:
+                      visible_text = page.locator("body").inner_text(timeout=10_000)
+                  except Exception as body_exc:
+                      visible_text = f"<body text unavailable: {body_exc}>"
+                  print("Visible page text (first 4000 chars):")
+                  print(visible_text[:4000])
+                  raise
 
               body = page.locator("body").inner_text()
               if "Could not reach the FastAPI service" in body:
