@@ -15,7 +15,7 @@ import pandas as pd
 import polars as pl
 from botocore.config import Config
 from sklearn.metrics import mean_absolute_error, mean_squared_error
-from scripts.feature_availability_audit import DATASET_TARGET_DATE_FLAGS, target_calendar_feature_audit
+from scripts.feature_availability_audit import (\n    forecast_feature_columns, target_calendar_feature_audit, validate_known_dataset_schema,\n)
 from scripts.artifact_provenance import build_provenance, upload_versioned_artifact
 
 RAW = {"train": "raw/train.parquet", "eval": "raw/eval.parquet"}
@@ -73,10 +73,8 @@ def load_features_from_frame(df: pl.DataFrame) -> pl.DataFrame:
     ])
     # Do not include current-day hourly sales or current-day stock observations:
     # both are contemporaneous with the target and would leak the answer.
-    excluded={"dt","date","sale_amount","hours_sale","hours_stock_status",
-              "hourly_sales_sum","hourly_sales_mean","hourly_sales_peak","hourly_slots",
-              "stock_status_sum","stock_status_slots","stock_hour6_22_cnt", *DATASET_TARGET_DATE_FLAGS}
-    features=[c for c in df.columns if c not in excluded]
+    # Explicit allowlist: unknown/realized target-day fields never enter by default.
+    features=forecast_feature_columns(df.columns)
     df=df.drop_nulls(subset=["sales_lag_1","sales_lag_7"])
     return df.select(["date","sale_amount"]+features)
 
@@ -102,8 +100,12 @@ def main():
         # Build lags on combined chronological history so eval uses train context.
         eval_dates=set(raw_frames["eval"].get_column("dt").unique().to_list())
         combined=pl.concat([raw_frames["train"],raw_frames["eval"]],how="vertical_relaxed")
-        calendar_availability_audit=target_calendar_feature_audit(combined.columns)
+        validate_known_dataset_schema(combined.columns)
         all_features=load_features_from_frame(combined)
+        feature_cols=forecast_feature_columns(all_features.columns)
+        calendar_availability_audit=target_calendar_feature_audit(
+            combined.columns, feature_cols
+        )
         eval_df=all_features.filter(pl.col("date").cast(pl.String).is_in(list(eval_dates)))
         train=all_features.filter(~pl.col("date").cast(pl.String).is_in(list(eval_dates)))
         print(f"train: {train.height:,}; eval: {eval_df.height:,}; features={len(train.columns)-2}")
@@ -115,7 +117,7 @@ def main():
         valid_pd=train.filter(pl.col("date").is_in(list(valid_dates))).drop("date").to_pandas()
         eval_pd=eval_df.drop("date").to_pandas()
         target="sale_amount"
-        feature_cols=[c for c in train_pd.columns if c!=target]
+        feature_cols=forecast_feature_columns(train_pd.columns)
         # Categorical IDs are handled as categorical features by LightGBM.
         cat_cols=[c for c in ("city_id","store_id","management_group_id","first_category_id","second_category_id","third_category_id","product_id","day_of_week","month") if c in feature_cols]
         for frame in (train_pd,valid_pd,eval_pd):
