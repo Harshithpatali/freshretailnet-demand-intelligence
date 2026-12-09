@@ -25,16 +25,20 @@
 | Approved model features | 23 |
 | Feature availability audit | Passed; no unreviewed source columns or selected unverified fields |
 
-## Held-out evaluation results
+## Validation and held-out evaluation results
 
-| Metric | LightGBM | Seasonal naive lag-7 | Relative improvement |
-|---|---:|---:|---:|
-| MAE | **0.36746** | 0.47466 | **22.6% lower** |
-| RMSE | **0.60991** | 0.79260 | **23.1% lower** |
-| WAPE | **32.60%** | 42.12% | **22.6% lower** |
-| Bias | **+0.46%** | -6.67% | Model is close to aggregate unbiased |
+The 14-day validation result and the seven-day held-out evaluation must be kept separate.
 
-The model outperforms the seasonal-naive reference on all three error measures in this evaluation. Aggregate bias is close to zero. Relative improvements use the seasonal-naive error as the denominator.
+| Metric | Validation LightGBM | Validation naive | Held-out LightGBM | Held-out naive |
+|---|---:|---:|---:|---:|
+| MAE | 0.36746 | 0.47466 | **0.42037** | 0.49907 |
+| RMSE | 0.60991 | 0.79260 | **0.72131** | 0.83582 |
+| WAPE | 32.60% | 42.12% | **35.23%** | 41.83% |
+| Bias | +0.46% | -6.67% | +2.11% | +0.28% |
+
+On the held-out evaluation, LightGBM achieves **15.8% lower MAE**, **13.7% lower RMSE** and **15.8% lower WAPE** than seasonal naive. The 22.6% MAE reduction is the validation result, not the held-out result. Held-out aggregate bias is +2.11%.
+
+The model improves on the seasonal-naive reference across the reported held-out error metrics. These gains are meaningful, but smaller than the validation gains and based on a seven-date evaluation.
 
 ## Approved feature set
 
