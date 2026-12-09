@@ -2,6 +2,7 @@
 from datetime import date, timedelta
 
 import polars as pl
+import pytest
 
 from src.train_model import load_features_from_frame
 from scripts.feature_availability_audit import (
