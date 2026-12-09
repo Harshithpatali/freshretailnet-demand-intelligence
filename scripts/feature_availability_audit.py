@@ -98,7 +98,7 @@ def target_calendar_feature_audit(dataset_columns, selected_features=None) -> di
     return {
         "contract_version": FEATURE_CONTRACT_VERSION,
         "deterministic_target_date_features_used": list(
-            DETERMINISTIC_TARGET_DATE_FEATURES[:5]
+            DETERMINISTIC_TARGET_DATE_FEATURES
         ),
         "dataset_target_date_flags_excluded": sorted(
             set(DATASET_TARGET_DATE_FLAGS).intersection(source_columns)
