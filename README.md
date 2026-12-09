@@ -23,7 +23,7 @@ The API is hosted on a free service tier and may take additional time to respond
 
 Fresh-food retail operations involve a recurring trade-off between product availability and inventory waste. Ordering too much can increase holding costs and spoilage; ordering too little can result in stockouts and missed sales.
 
-This project develops a forecasting and decision-support workflow using the [FreshRetailNet-50K dataset](https://huggingface.co/datasets/Dingdong-Inc/FreshRetailNet-50K). It focuses on daily observed-sales forecasting at store–product level and uses the resulting predictions as inputs to inventory-policy analysis.
+This project develops a forecasting and decision-support workflow using the [FreshRetailNet-50K dataset](https://huggingface.co/datasets/Dingdong-Inc/FreshRetailNet-50K). It focuses on daily observed-sales forecasting at store–product level and uses the resulting predictions as inputs to inventory-policy analysis. The dataset's `sale_amount` is globally normalized observed sales, not raw physical units, revenue or profit; stockouts can also censor the observed-sales target.
 
 The workflow covers:
 
@@ -50,13 +50,13 @@ The point-forecast model was evaluated on the held-out evaluation period from **
 | MAE | 0.387 | 0.499 | 22.5% lower |
 | RMSE | 0.679 | 0.836 | 18.8% lower |
 
-The LightGBM model improves on the seasonal-naive benchmark across the reported error metrics. Its aggregate bias is approximately **−5.40%**, indicating a degree of under-forecasting that remains relevant when interpreting replenishment recommendations.
+The previously published LightGBM model improved on the seasonal-naive benchmark across the reported error metrics. Its aggregate bias was approximately **−5.40%**. These figures pre-date the stricter feature contract described below; do not treat them as the current model score until the new point-forecast training run completes.
 
 ### Quantile forecasting
 
 In addition to point predictions, the project trains quantile models to estimate P10, P50 and P90 forecasts. These estimates provide a representation of forecast uncertainty that can be used when comparing inventory policies under different service-level assumptions.
 
-The calibrated P10–P90 interval achieved **77.46% empirical coverage**, compared with an 80% nominal target. The observed coverage is below the target and is treated as an area for further calibration and validation, rather than as a completed result.
+The last published pre-contract P10–P90 interval achieved **77.46% empirical coverage**, compared with an 80% nominal target. Coverage was especially weak in the 16+ stockout-hour group (39.64%). These results are not evidence of a reliable 80% service interval; the quantile training workflow is being rerun under the stricter feature contract.
 
 ### Inventory analysis
 
