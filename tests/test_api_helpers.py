@@ -255,26 +255,6 @@ def test_inventory_optimizer_distribution_policy_api_reads_and_validates_compari
 
 
 
-def test_inventory_optimizer_distribution_policy_api_reads_and_validates_comparison(monkeypatch):
-    frame = pd.DataFrame({
-        "scenario": ["balanced_90pct", "balanced_90pct"],
-        "distribution_method": ["moment_lognormal", "empirical_bootstrap"],
-        "target_fill_rate": [0.90, 0.90],
-        "theoretical_expected_fill_rate": [0.94, 0.91],
-        "empirical_fill_rate": [0.80, 0.84],
-        "empirical_cycle_service_level": [0.32, 0.35],
-        "empirical_service_target_met": [False, False],
-        "capacity_limited_store_count": [57, 61],
-        "total_simulated_cost": [130000.0, 128000.0],
-    })
-    monkeypatch.setattr(api, "_safe_csv", lambda _key: frame)
-    result = api.inventory_optimizer_distribution_policies()
-    assert result["total"] == 2
-    assert {row["distribution_method"] for row in result["rows"]} == {
-        "moment_lognormal", "empirical_bootstrap"
-    }
-
-
 def test_forecast_quality_calibration_sensitivity_requires_validation_only_fit(monkeypatch):
     frame = pd.DataFrame({
         "scope": ["overall"],
