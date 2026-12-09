@@ -15,6 +15,10 @@ from sklearn.metrics import mean_absolute_error, mean_squared_error
 ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT))
 from src.train_model import RAW, env, load_features_from_frame
+from scripts.feature_availability_audit import (
+    target_calendar_feature_audit,
+    validate_known_dataset_schema,
+)
 
 OUT="demand-segmentation-multihorizon-artifacts"
 GROUP=["store_id","product_id"]
@@ -58,6 +62,25 @@ def metrics(y,p):
  return {"mae":float(e.mean()),"rmse":float(np.sqrt(np.mean((y-p)**2))),
   "wape_pct":float(100*e.sum()/max(np.abs(y).sum(),1e-9)),
   "bias_pct":float(100*(p-y).sum()/max(y.sum(),1e-9))}
+
+def add_lagged_optional_covariates(base_frame, raw_frame, optional_columns):
+ """Join prior-observation price/promotion fields, never target-day values."""
+ if not optional_columns:
+  return base_frame
+ missing=set(optional_columns)-set(raw_frame.columns)
+ if missing:
+  raise ValueError(f"Optional source columns are missing: {sorted(missing)}")
+ history=(
+  raw_frame.select(GROUP+["dt"]+list(optional_columns))
+  .with_columns(pl.col("dt").cast(pl.String).str.to_date(strict=False).alias("date"))
+  .sort(GROUP+["date"])
+ )
+ lagged=history.with_columns([
+  pl.col(column).shift(1).over(GROUP).alias(f"{column}_lag1")
+  for column in optional_columns
+ ]).select(GROUP+["date"]+[f"{column}_lag1" for column in optional_columns])
+ return base_frame.join(lagged,on=GROUP+["date"],how="left")
+
 
 def category_align(frames,cats):
  fs=[x.copy() for x in frames]
@@ -113,21 +136,23 @@ def main():
    s3.download_file(bucket,key,str(path)); raw[split]=pl.read_parquet(path)
   raw_cols=raw["train"].columns
   combined=pl.concat([raw["train"],raw["eval"]],how="diagonal_relaxed").sort(GROUP+["dt"])
+  validate_known_dataset_schema(combined.columns)
   base=load_features_from_frame(combined)
-  frame=add_demand_profile(base)
-  # Optional covariates: use only one-day-lagged numeric fields whose names indicate price/promotion.
+  # Identify optional numeric price/promotion fields in the raw schema, then
+  # join only their previous-observation values into the forecast-safe frame.
   raw_schema=combined.schema
   optional=[]
-  for c,dtype in raw_schema.items():
-   if re.search(r"price|promo|discount|markdown",c,re.I) and c not in GROUP+["dt","sale_amount"]:
-    if dtype in (pl.Float32,pl.Float64,pl.Int8,pl.Int16,pl.Int32,pl.Int64,pl.UInt8,pl.UInt16,pl.UInt32,pl.UInt64):
-     optional.append(c)
-  if optional:
-   lagged=[pl.col(c).shift(1).over(GROUP).alias(f"{c}_lag1") for c in optional]
-   frame=frame.with_columns(lagged)
-  # Remove contemporaneous optional price/promo fields; retain their lagged versions only.
-  drop_now=[c for c in optional if c in frame.columns]
-  if drop_now: frame=frame.drop(drop_now)
+  numeric_types=(pl.Float32,pl.Float64,pl.Int8,pl.Int16,pl.Int32,pl.Int64,
+                 pl.UInt8,pl.UInt16,pl.UInt32,pl.UInt64)
+  for column,dtype in raw_schema.items():
+   if re.search(r"price|promo|discount|markdown",column,re.I):
+    if column not in GROUP+["dt","sale_amount"] and dtype in numeric_types:
+     optional.append(column)
+  frame=add_lagged_optional_covariates(base,combined,optional)
+  frame=add_demand_profile(frame)
+  feature_availability_audit=target_calendar_feature_audit(
+   combined.columns, [column for column in frame.columns if column not in {"date","sale_amount"}]
+  )
   horizon_results=[]; pred_rows=[]; segment_rows=[]; audits=[]
   all_dates=sorted(pd.to_datetime(frame["date"].to_list()).normalize().unique())
   eval_source_dates=sorted(pd.to_datetime(raw["eval"]["dt"].to_list()).normalize().unique())
@@ -182,6 +207,7 @@ def main():
   report={"experiment":"demand segmentation + direct multi-horizon forecasting","horizons":horizon_results,
    "segment_metrics":segment_rows,"horizon_audit":audits,"raw_columns":raw_cols,
    "optional_price_promotion_columns_detected":optional,
+   "feature_availability_audit":feature_availability_audit,
    "holiday_data_available":any(re.search(r"holiday|festival",c,re.I) for c in raw_cols),
    "holiday_note":"No external holiday calendar was introduced. Only target-date calendar features are used; holiday features require a documented source field/calendar.",
    "demand_segmentation":"Trailing 56-observation ADI/CV² categories: smooth, intermittent, erratic, lumpy; computed from history ending at origin_date-1.",

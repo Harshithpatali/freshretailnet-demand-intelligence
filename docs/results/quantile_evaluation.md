@@ -82,3 +82,50 @@ Workflow: [Train FreshRetailNet Quantile Forecasts #46130544925](https://github.
 Overall, the conditional interval achieved 77.61% evaluation coverage with mean width 1.11334. It did not fix the high-exposure problem: for 16+ actual stockout hours, coverage decreased by about 1.04 percentage points and mean width became slightly narrower. The candidate is **not promoted**; the global interval remains the reference.
 
 This result supersedes neither the original quantile benchmark nor the seven-day exposure-stratum table above: it is a separate later model-training run with added lagged exposure features. See the [conditional calibration report](conditional_interval_calibration.md) for methodology, validation adjustments and limitations.
+
+
+## Feature-contract v1 rerun — 9 December 2026
+
+**Workflow:** [Train FreshRetailNet Quantile Forecasts #48269725531](https://github.com/Harshithpatali/freshretailnet-demand-intelligence/actions/runs/48269725531)  
+**Commit:** `2b126c6609d0f5e4251eebbd65f7e168933432bb`  
+**Feature contract:** `2026-12-09-v1`  
+**Status:** training and artifact publication succeeded; feature availability audit passed.
+
+The point and quantile pipelines now use the same approved static/calendar/history feature contract. The quantile models additionally use prior-only stockout history (`stockout_hours_lag_1`, `stockout_hours_roll_max_7)). Target-day discount, realized weather, holiday/activity fields, hourly sales and current stock observations are not predictors.
+
+### Rerun metrics
+
+| Metric | Validation | Held-out evaluation |
+|---|---:|---:|
+| P10 pinball loss | 0.07588 | 0.08594 |
+| P50 pinball loss | 0.18019 | 0.21070 |
+| P90 pinball loss | 0.08918 | 0.10549 |
+| Raw P10–P90 coverage | 76.46% | 73.95% |
+| Raw mean interval width | 1.07486 | 1.15824 |
+| Quantile crossing rate | 0.0551% | 0.0511% |
+| Median MAE | 0.36038 | 0.42141 |
+| Median WAPE | 31.98% | 35.32% |
+
+The split-conformal adjustment achieved 80.00% coverage on validation and **77.28% on the held-out evaluation**, with mean interval width 1.20996. The interval therefore remains 2.72 percentage points below its 80% nominal target.
+
+### Coverage by observed stockout exposure
+
+| Evaluation-day exposure | Rows | Global calibrated coverage | Prior-exposure conditional | Predicted-risk conditioned |
+|---|---:|---:|---:|---:|
+| 0 hours | 206,562 | 79.59% | 79.53% | 79.49% |
+| 1–2 hours | 21,019 | 76.01% | 76.01% | 76.05% |
+| 3–5 hours | 42,823 | 77.53% | 77.57% | 77.58% |
+| 6–9 hours | 38,841 | 79.75% | 79.73% | 79.73% |
+| 10–15 hours | 28,214 | 72.85% | 72.91% | 72.87% |
+| 16+ hours | 12,541 | **42.89%** | **43.21%** | **43.56%** |
+
+The conditional and risk-conditioned variants improve high-exposure coverage only marginally. Neither approaches the nominal target, and neither is promoted. The risk model does rank high-exposure cases: the actual 16+ exposure rate rises to 23.51% in its highest predicted-risk decile. However, the risk-conditioned interval still covers only 75.20% in that decile, and the retrospectively identified 16+ exposure group remains materially under-covered.
+
+### Decision
+
+- Keep the quantile models as experimental uncertainty estimates, not as an 80% service-level guarantee.
+- Do not use P90 as a production replenishment promise for high-stockout-exposure series.
+- Investigate whether the observed-sales target and stockout censoring are driving the high-exposure failure; do not relabel imputed lost-sales scenarios as ground truth.
+- Preserve the seven-day evaluation limitation and obtain a later untouched temporal period before any promotion decision.
+
+The target remains globally normalized observed sales, not guaranteed unconstrained demand. Evaluation-day stockout exposure is used only for post-hoc coverage diagnostics; calibration selection uses prior-only history or predicted risk.

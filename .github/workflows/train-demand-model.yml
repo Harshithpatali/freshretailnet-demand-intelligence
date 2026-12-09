@@ -2,6 +2,11 @@ name: Train FreshRetailNet Demand Model
 
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - "src/train_model.py"
+      - "scripts/feature_availability_audit.py"
+      - ".github/workflows/train-demand-model.yml"
 
 permissions:
   contents: read

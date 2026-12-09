@@ -23,7 +23,7 @@ The API is hosted on a free service tier and may take additional time to respond
 
 Fresh-food retail operations involve a recurring trade-off between product availability and inventory waste. Ordering too much can increase holding costs and spoilage; ordering too little can result in stockouts and missed sales.
 
-This project develops a forecasting and decision-support workflow using the [FreshRetailNet-50K dataset](https://huggingface.co/datasets/Dingdong-Inc/FreshRetailNet-50K). It focuses on daily observed-sales forecasting at store–product level and uses the resulting predictions as inputs to inventory-policy analysis.
+This project develops a forecasting and decision-support workflow using the [FreshRetailNet-50K dataset](https://huggingface.co/datasets/Dingdong-Inc/FreshRetailNet-50K). It focuses on daily observed-sales forecasting at store–product level and uses the resulting predictions as inputs to inventory-policy analysis. The dataset's `sale_amount` is globally normalized observed sales, not raw physical units, revenue or profit; stockouts can also censor the observed-sales target.
 
 The workflow covers:
 
@@ -46,17 +46,18 @@ The point-forecast model was evaluated on the held-out evaluation period from **
 
 | Metric | LightGBM | Seasonal-naive baseline | Relative improvement |
 |---|---:|---:|---:|
-| **WAPE** | **32.42%** | 41.83% | **22.5% lower** |
-| MAE | 0.387 | 0.499 | 22.5% lower |
-| RMSE | 0.679 | 0.836 | 18.8% lower |
+| **WAPE** | **35.23%** | 41.83% | **15.8% lower** |
+| MAE | **0.420** | 0.499 | **15.8% lower** |
+| RMSE | **0.721** | 0.836 | **13.7% lower** |
+| Bias | **+2.11%** | +0.28% | Small positive aggregate model bias |
 
-The LightGBM model improves on the seasonal-naive benchmark across the reported error metrics. Its aggregate bias is approximately **−5.40%**, indicating a degree of under-forecasting that remains relevant when interpreting replenishment recommendations.
+These are the held-out feature-contract v1 results from [the successful point-forecast training run](https://github.com/Harshithpatali/freshretailnet-demand-intelligence/actions/runs/48270259824). The seven-day evaluation spans 26 June to 2 July 2024 and contains 350,000 rows. Validation performance was stronger (MAE 0.367, WAPE 32.60%), but those are not the headline held-out results. The dataset target is globally normalized observed sales, not raw physical units or revenue.
 
 ### Quantile forecasting
 
 In addition to point predictions, the project trains quantile models to estimate P10, P50 and P90 forecasts. These estimates provide a representation of forecast uncertainty that can be used when comparing inventory policies under different service-level assumptions.
 
-The calibrated P10–P90 interval achieved **77.46% empirical coverage**, compared with an 80% nominal target. The observed coverage is below the target and is treated as an area for further calibration and validation, rather than as a completed result.
+The last published pre-contract P10–P90 interval achieved **77.46% empirical coverage**, compared with an 80% nominal target. Coverage was especially weak in the 16+ stockout-hour group (39.64%). These results are not evidence of a reliable 80% service interval; the quantile training workflow is being rerun under the stricter feature contract.
 
 ### Inventory analysis
 
@@ -102,6 +103,12 @@ The project includes dataset-level profiling and exploratory analysis for the so
 - Store- and product-level summaries.
 
 These analyses are descriptive. In particular, differences across discount, calendar or stockout groups are not interpreted as causal effects.
+
+### Forecast-time feature contract
+
+The point and quantile training pipelines use an explicit feature allowlist rather than admitting every source column that is not on a denylist. The allowed predictors are static entity identifiers, deterministic calendar fields and historical sales/stock features shifted to precede the forecast date. Target-day discount, realized weather, holiday and activity fields are excluded because the public source files do not provide timestamped evidence that these values were available at the forecast issue time. New source columns fail closed until their availability is reviewed.
+
+The feature contract is versioned and recorded in training metrics/manifests. Both point and quantile models have been retrained under contract `2026-12-09-v1`; the headline point metrics above come from the new run. The interval results remain below target and are explicitly not promoted.
 
 ### Feature engineering and temporal validation
 
