@@ -8,7 +8,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 import boto3, lightgbm as lgb, numpy as np, pandas as pd, polars as pl
 from botocore.config import Config
-from scripts.feature_availability_audit import DATASET_TARGET_DATE_FLAGS, target_calendar_feature_audit
+from scripts.feature_availability_audit import (\n    forecast_feature_columns, target_calendar_feature_audit, validate_known_dataset_schema,\n)
 from scripts.artifact_provenance import build_provenance, upload_versioned_artifact
 
 QUANTILES=(0.10,0.50,0.90)
@@ -47,9 +47,9 @@ def make_features(df):
         pl.col("stock_hour6_22_cnt").shift(1).over(grp).alias("stockout_hours_lag_1"),
         pl.col("stock_hour6_22_cnt").shift(1).rolling_max(window_size=7,min_samples=1).over(grp).alias("stockout_hours_roll_max_7"),
     ])
-    excluded={"dt","date","sale_amount","hours_sale","hours_stock_status","hourly_sales_sum",
-      "hourly_sales_mean","hourly_sales_peak","hourly_slots","stock_status_sum","stock_status_slots","stock_hour6_22_cnt", *DATASET_TARGET_DATE_FLAGS}
-    feats=[c for c in df.columns if c not in excluded]
+    # Only static identifiers, deterministic calendar fields and lagged history
+    # are eligible. Target-day realized discount/weather fields are excluded.
+    feats=forecast_feature_columns(df.columns, include_stockout_context=True)
     select_cols=list(dict.fromkeys(["date","store_id","product_id","sale_amount","stock_hour6_22_cnt"]+feats))
     return df.drop_nulls(subset=["sales_lag_1","sales_lag_7"]).select(select_cols)
 def pinball(y,p,q):
@@ -282,8 +282,14 @@ def main():
             f=root/f"{split}.parquet"; print(f"Downloading {key}"); s3.download_file(bucket,key,str(f)); raw[split]=pl.read_parquet(f); raw_paths[split]=f
         eval_dates=set(raw["eval"]["dt"].unique().to_list())
         combined=pl.concat([raw["train"],raw["eval"]],how="vertical_relaxed")
-        calendar_availability_audit=target_calendar_feature_audit(combined.columns)
+        validate_known_dataset_schema(combined.columns)
         all_df=make_features(combined)
+        feature_cols=forecast_feature_columns(
+            all_df.columns, include_stockout_context=True
+        )
+        calendar_availability_audit=target_calendar_feature_audit(
+            combined.columns, feature_cols
+        )
         ev=all_df.filter(pl.col("date").cast(pl.String).is_in(list(eval_dates)))
         tr=all_df.filter(~pl.col("date").cast(pl.String).is_in(list(eval_dates)))
         dates=tr.select(pl.col("date").unique().sort()).to_series().to_list()
@@ -292,8 +298,8 @@ def main():
         a=tr.filter(~pl.col("date").is_in(list(vd))).drop("date").to_pandas()
         v=tr.filter(pl.col("date").is_in(list(vd))).drop("date").to_pandas()
         e=ev.to_pandas()
-        target="sale_amount"; diag={"stock_hour6_22_cnt"}
-        feats=[c for c in a.columns if c not in ({target}|diag)]
+        target="sale_amount"
+        feats=forecast_feature_columns(a.columns, include_stockout_context=True)
         cats=[c for c in ("city_id","store_id","management_group_id","first_category_id","second_category_id",
                           "third_category_id","product_id","day_of_week","month") if c in feats]
         for d in (a,v,e):
