@@ -8,7 +8,11 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 import boto3, lightgbm as lgb, numpy as np, pandas as pd, polars as pl
 from botocore.config import Config
-from scripts.feature_availability_audit import (\n    forecast_feature_columns, target_calendar_feature_audit, validate_known_dataset_schema,\n)
+from scripts.feature_availability_audit import (
+    forecast_feature_columns,
+    target_calendar_feature_audit,
+    validate_known_dataset_schema,
+)
 from scripts.artifact_provenance import build_provenance, upload_versioned_artifact
 
 QUANTILES=(0.10,0.50,0.90)
