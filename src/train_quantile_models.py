@@ -80,6 +80,68 @@ def calibrated_interval(y,p,qhat):
     return {"coverage_pct":float(((y>=lower)&(y<=upper)).mean()*100),
             "mean_width":float((upper-lower).mean()),
             "adjustment":float(qhat)},lower,upper
+def calibration_level_sensitivity(
+    y_validation,
+    validation_predictions,
+    y_evaluation,
+    evaluation_predictions,
+    validation_exposure,
+    evaluation_exposure,
+    nominal_levels=(0.80, 0.85, 0.90, 0.95),
+):
+    """Score wider validation-fitted conformal radii without using evaluation labels to fit.
+
+    Evaluation-day stockout exposure is used only to describe subgroup coverage
+    after the intervals have been fixed. It is never used to select an interval.
+    """
+    yv = np.asarray(y_validation, dtype=float)
+    ye = np.asarray(y_evaluation, dtype=float)
+    validation_groups = exposure_groups(validation_exposure)
+    evaluation_groups = exposure_groups(evaluation_exposure)
+    if len(yv) != len(validation_groups) or len(ye) != len(evaluation_groups):
+        raise ValueError("Exposure arrays must align with their target rows")
+
+    records = []
+    for nominal in nominal_levels:
+        if not 0.0 < float(nominal) < 1.0:
+            raise ValueError("Nominal coverage levels must be between 0 and 1")
+        qhat = conformal_adjustment(
+            yv, validation_predictions[0.10], validation_predictions[0.90],
+            coverage=float(nominal),
+        )
+        validation_summary, val_lower, val_upper = calibrated_interval(
+            yv, validation_predictions, qhat
+        )
+        evaluation_summary, eval_lower, eval_upper = calibrated_interval(
+            ye, evaluation_predictions, qhat
+        )
+        for scope, labels, actual, lower, upper in (
+            ("overall", None, ye, eval_lower, eval_upper),
+            ("stockout_exposure", evaluation_groups, ye, eval_lower, eval_upper),
+        ):
+            buckets = [("all", np.ones(len(actual), dtype=bool))] if labels is None else [
+                (label, labels == label) for label in EXPOSURE_GROUPS
+            ]
+            for label, mask in buckets:
+                count = int(mask.sum())
+                if count == 0:
+                    continue
+                records.append({
+                    "scope": scope,
+                    "exposure_group": label,
+                    "nominal_coverage_pct": float(nominal * 100.0),
+                    "validation_adjustment": float(qhat),
+                    "validation_coverage_pct": float(validation_summary["coverage_pct"]),
+                    "evaluation_coverage_pct": float(
+                        np.mean((actual[mask] >= lower[mask]) & (actual[mask] <= upper[mask])) * 100.0
+                    ),
+                    "evaluation_mean_interval_width": float(np.mean(upper[mask] - lower[mask])),
+                    "evaluation_rows": count,
+                    "fit_split": "chronological_validation_only",
+                })
+    return pd.DataFrame(records)
+
+
 def strata(frame,p):
     z=pd.DataFrame({"exposure":frame.stock_hour6_22_cnt.to_numpy(),"actual":frame.sale_amount.to_numpy(),
                     "p10":p[.10],"p90":p[.90]})
@@ -325,6 +387,11 @@ def main():
         val_cal,val_lo,val_hi=calibrated_interval(yv,vp,qhat)
         eval_cal,eval_lo,eval_hi=calibrated_interval(ye,ep,qhat)
         calibrated_ep={.10:eval_lo,.50:ep[.50],.90:eval_hi}
+        calibration_sensitivity = calibration_level_sensitivity(
+            yv, vp, ye, ep,
+            v["stock_hour6_22_cnt"].to_numpy(dtype=float),
+            e["stock_hour6_22_cnt"].to_numpy(dtype=float),
+        )
 
         # Conditional conformal is stratified by the maximum stockout exposure
         # observed during the previous seven days for that series. It does not
@@ -372,6 +439,7 @@ def main():
             "evaluation_calibrated_interval":eval_cal,
             "caveat":"Calibration is estimated on a prior time window; temporal distribution shift can invalidate nominal future coverage."},
           "evaluation_calibrated_stockout_exposure_strata":strata(e,calibrated_ep),
+          "calibration_level_sensitivity":calibration_sensitivity.to_dict(orient="records"),
           "evaluation_conditional_calibrated_stockout_exposure_strata":strata(e,conditionally_calibrated_ep),
           "evaluation_risk_conditioned_stockout_exposure_strata":strata(e,risk_calibrated_ep),
           "evaluation_stockout_exposure_strata":strata(e,ep),
@@ -418,6 +486,7 @@ def main():
             "quantile-model-artifacts/quantile_metrics.json",
             "quantile-model-artifacts/evaluation_quantile_predictions.csv",
             "quantile-model-artifacts/quantile_model_manifest.json",
+            "quantile-model-artifacts/calibration_level_sensitivity.csv",
         ]
         provenance=build_provenance(
             "Quantile Forecast Model Training",
@@ -449,7 +518,9 @@ def main():
                       "stockout_hours_roll_max_7":e["stockout_hours_roll_max_7"].to_numpy(dtype=float),
                       "seasonal_naive_lag7":np.maximum(e["sales_lag_7"].to_numpy(dtype=float),0),
                       "stock_hour6_22_cnt":e["stock_hour6_22_cnt"].to_numpy()}).to_csv(pf,index=False)
-        for f in paths+[mf,pf]:
+        sf=root/"calibration_level_sensitivity.csv"
+        calibration_sensitivity.to_csv(sf,index=False)
+        for f in paths+[mf,pf,sf]:
             key=f"quantile-model-artifacts/{f.name}"
             typ="application/json" if f.suffix==".json" else "text/csv" if f.suffix==".csv" else "text/plain"
             destinations=upload_versioned_artifact(s3,bucket,f,key,typ,provenance)
