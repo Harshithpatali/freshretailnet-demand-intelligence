@@ -1,78 +1,78 @@
-# Executive model decision report
+# External FreshRetailNet-LT decision report
 
-**Project:** FreshRetailNet Demand Intelligence  
-**Decision:** **Do not promote the calibrated challenger; retain the current baseline for the external evaluation.**  
-**Evidence:** FreshRetailNet-LT v1.0 external rolling evaluation, five chronological folds, 3,000 selected store-product series, 70 target dates, 500 paired cluster-bootstrap replicates.
+**As-of date:** 9 December 2026  
+**Decision:** **Do not promote the calibrated specialist. Retain the seasonal-naive baseline for this external cohort.**  
+**Latest evidence:** [FreshRetailNet-LT External Temporal and Inventory Validation #48277852176](https://github.com/Harshithpatali/freshretailnet-demand-intelligence/actions/runs/48277852176), run against merge commit 43e814ba8a986d075103b9ef6847df3807fe7f03.
 
 ## Executive summary
 
-The external validation workflow completed data ingestion, strict schema and consistency audits, rolling forecast evaluation and inventory scenario simulations. The calibrated challenger did not produce a consistent improvement over the seasonal-naive baseline:
+The main-branch external validation workflow completed successfully. It evaluated 3,000 store-product series across five chronological folds and 70 target dates, using 500 paired cluster-bootstrap replicates. The challenger did not show consistent improvement:
 
-- MAE and WAPE are slightly worse for the challenger at 1-, 7- and 14-day horizons.
-- RMSE is marginally better at 7 and 14 days, but the absolute improvements are small.
-- The 14-day MAE and WAPE bootstrap intervals cross zero.
-- Simulated fill rates are slightly lower for the challenger in both reported inventory scenarios.
+- At 1 day, MAE and WAPE favoured the baseline; the RMSE difference was not conclusive.
+- At 7 days, the challenger improved RMSE slightly, but MAE and WAPE favoured the baseline.
+- At 14 days, the challenger improved RMSE slightly, while MAE and WAPE differences were not conclusive.
+- In the 70-day inventory simulations, calibrated-specialist fill was slightly lower than baseline fill in every reported scenario.
 
-The correct decision is to retain the simpler baseline in this external experiment. The challenger should remain a research candidate, not the selected model.
-
-## Forecast metrics
-
-| Horizon | Model | MAE | RMSE | WAPE |
-|---|---|---:|---:|---:|
-| 1 day | Seasonal-naive baseline | 0.512200 | 0.810287 | 31.43755% |
-| 1 day | Calibrated challenger | 0.513225 | 0.810798 | 31.50044% |
-| 7 days | Seasonal-naive baseline | 0.561840 | 0.872176 | 34.27958% |
-| 7 days | Calibrated challenger | 0.562563 | 0.870563 | 34.32372% |
-| 14 days | Seasonal-naive baseline | 0.602842 | 0.922348 | 36.58082% |
-| 14 days | Calibrated challenger | 0.603351 | 0.920163 | 36.61166% |
+The correct decision is **not to promote** the challenger. Keep these external-cohort results separate from the original FreshRetailNet-50K benchmark.
 
 ## Paired cluster-bootstrap results
 
-Positive error improvement favours the challenger.
+Positive error improvement favours the challenger; a negative value means the challenger is worse than the baseline. The intervals quantify cross-sectional store-product sampling uncertainty conditional on the tested time windows, not uncertainty across future time windows.
 
-| Horizon | Metric | Challenger improvement | 95% interval |
-|---|---|---:|---:|
-| 1 day | MAE | -0.200% | [-0.244%, -0.151%] |
-| 1 day | RMSE | -0.063% | [-0.116%, -0.006%] |
-| 1 day | WAPE | -0.0629 pp | [-0.0773, -0.0469] pp |
-| 7 days | MAE | -0.129% | [-0.242%, -0.034%] |
-| 7 days | RMSE | +0.185% | [+0.054%, +0.321%] |
-| 7 days | WAPE | -0.0441 pp | [-0.0822, -0.0117] pp |
-| 14 days | MAE | -0.084% | [-0.191%, +0.032%] |
-| 14 days | RMSE | +0.237% | [+0.098%, +0.369%] |
-| 14 days | WAPE | -0.0308 pp | [-0.0690, +0.0118] pp |
+| Horizon | Metric | Challenger improvement | 95% interval | Interpretation |
+|---|---|---:|---:|---|
+| 1 day | MAE | -0.197% | [-0.247%, -0.138%] | Baseline favoured |
+| 1 day | RMSE | -0.013% | [-0.068%, +0.053%] | No clear difference |
+| 1 day | WAPE | -0.0619 pp | [-0.0777, -0.0434] pp | Baseline favoured |
+| 7 days | MAE | -0.129% | [-0.227%, -0.041%] | Baseline favoured |
+| 7 days | RMSE | +0.131% | [+0.004%, +0.254%] | Small challenger gain |
+| 7 days | WAPE | -0.0442 pp | [-0.0779, -0.0144] pp | Baseline favoured |
+| 14 days | MAE | -0.092% | [-0.194%, +0.025%] | No clear difference |
+| 14 days | RMSE | +0.207% | [+0.075%, +0.347%] | Small challenger gain |
+| 14 days | WAPE | -0.0336 pp | [-0.0703, +0.0090] pp | No clear difference |
 
-These intervals quantify store-product sampling uncertainty conditional on the selected temporal windows. They do not quantify uncertainty across future time windows.
+The bootstrap covered 202,461 evaluation rows at H1, 199,996 at H7 and 196,761 at H14, across 3,000 store-product clusters, five test folds and 70 target dates.
 
-## Inventory scenario results
+## 70-day inventory scenario results
 
-| Scenario | Baseline fill rate | Challenger fill rate |
+| Scenario | Current LightGBM baseline | Calibrated specialist |
 |---|---:|---:|
-| 7-day lead, daily review, unconstrained | 84.4751% | 84.1110% |
-| 7-day lead, 7-day review, 14-day capacity, 7-day order cap, pack size 6 | 66.8009% | 66.6255% |
+| 1-day lead / 1-day review | 90.50% fill | 90.29% fill |
+| 3-day lead / 1-day review | 88.38% fill | 88.06% fill |
+| 7-day lead / 1-day review | 84.58% fill | 84.07% fill |
+| 7-day lead / 7-day review, 14-day capacity, 7-day order cap, MOQ 6, pack size 6 | 67.06% fill | 66.69% fill |
 
-The simulation used normalized observed-sales proxies and illustrative inputs: initial stock 0, holding cost 0.05 per unit-day, shortage penalty 2.0 per unit and ordering cost 5.0 per order. These are scenario outputs, not observed service levels, actual procurement decisions or measured financial savings.
+In the constrained final scenario, both policies achieved about 67% fill. The simulation used 2,613 store-product series and a 70-day horizon. Lead times, review periods, storage limits, order caps, MOQ, pack size and cost assumptions are scenario inputs, not measured retailer constraints.
 
-## Data and evaluation scope
+## Separate service-level optimizer evidence
 
-The external dataset contains 7,869,549 training rows and 70,000 official evaluation rows. The ingestion audit found zero top-level nulls across all 19 fields, zero nested nulls in the two hourly arrays, zero stock-count mismatches and zero daily/hourly sales reconciliation failures.
+The service-level-constrained optimizer has its own completed run, [#46145312984](https://github.com/Harshithpatali/freshretailnet-demand-intelligence/actions/runs/46145312984), from 28 November 2026. Its source code and manifest identify its input as the separate FreshRetailNet-LT population. It must not be combined with the FreshRetailNet-50K point/quantile benchmark.
 
-The rolling experiment selected 3,000 series from the external evaluation population, evaluated five chronological 14-day test folds and reported results over 70 target dates from 2025-05-12 to 2025-07-20.
+| Scenario | Target fill | Theoretical expected fill | Empirical fill | Capacity-limited stores |
+|---|---:|---:|---:|---:|
+| balanced_90pct | 90% | 94.17% | **79.63%** | 57 / 842 |
+| constrained_90pct | 90% | 71.06% | **60.10%** | 842 / 842 |
+| tight_95pct | 95% | 49.77% | **42.50%** | 842 / 842 |
 
-**Important cohort boundary:** FreshRetailNet-LT is a different population from the original FreshRetailNet-50K data. The external rolling experiment is not a frozen-model test on the original 50,000 store-product series. Keep the original benchmark metrics and external rolling metrics separate.
+All three aggregate scenarios missed their target empirically. A requested target or theoretical expected fill must not be represented as achieved service.
+
+## Cohort and target boundaries
+
+FreshRetailNet-LT is a separate public dataset population. The external temporal/inventory workflow is not a later holdout on the original FreshRetailNet-50K series. The main original-cohort target, sale_amount, is globally normalized **observed sales**, not raw units, revenue, profit or uncensored latent demand. Stockouts can censor observed sales.
+
+Do not pool the external cohort's metrics or service rates with the original FreshRetailNet-50K point forecast, quantile coverage or later-holdout gate.
 
 ## Decision and next gate
 
-1. Keep the existing baseline as the reported external benchmark.
-2. Do not label the calibrated challenger as an improvement or promote it to the dashboard's recommended model.
-3. Preserve the challenger and its experiment artifacts for further analysis.
-4. Require a new, untouched temporal window before making a future promotion decision.
-5. For operational inventory decisions, obtain actual on-hand inventory, receipts, supplier lead-time distributions, pack/MOQ constraints, expiry/spoilage data and retailer-approved cost inputs.
-6. Continue to describe the target as **observed sales**, not unconstrained demand.
+1. Retain the simpler baseline as the reported model for this external cohort.
+2. Do not claim the calibrated specialist is a consistent improvement.
+3. Keep the inventory results as scenario evidence, not production service-level guarantees.
+4. Require a genuinely later, independently sourced holdout from the original FreshRetailNet-50K population before final original-cohort promotion.
+5. For operational decisions, obtain retailer-specific on-hand inventory, receipts, lead-time distributions, pack/MOQ constraints, expiry/spoilage data and approved cost inputs.
 
 ## Reproducibility
 
-- [Detailed external validation report](FRESHRETAILNET_LT_VALIDATION.md)
-- [GitHub Actions validation workflow](../.github/workflows/freshretailnet-lt-validation.yml)
-- [Latest expanded-audit run](https://github.com/Harshithpatali/freshretailnet-demand-intelligence/actions/runs/46591133369)
-- [Executive dashboard source](../dashboard/pages/1_Executive_Decision_Brief.py)
+- [Main-branch external validation workflow #48277852176](https://github.com/Harshithpatali/freshretailnet-demand-intelligence/actions/runs/48277852176)
+- [Earlier service-level optimizer workflow #46145312984](https://github.com/Harshithpatali/freshretailnet-demand-intelligence/actions/runs/46145312984)
+- [Validation and monitoring guide](VALIDATION_AND_MONITORING.md)
+- [Original-cohort evidence status](EVIDENCE_STATUS_2026-12-09.md)
