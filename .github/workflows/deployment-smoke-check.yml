@@ -2,12 +2,20 @@ name: Live API and dashboard smoke checks
 
 on:
   workflow_dispatch:
+  workflow_run:
+    workflows:
+      - API and dashboard quality checks
+    types:
+      - completed
+    branches:
+      - main
 
 permissions:
   contents: read
 
 jobs:
   live-smoke:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
