@@ -1,0 +1,11 @@
+# Offline test and static-analysis dependencies (Python 3.11)
+pytest>=8,<10
+ruff>=0.9,<1
+polars>=1.20,<2
+pyarrow>=18,<25
+lightgbm>=4.5,<5
+duckdb>=1.2,<2
+scipy>=1.14,<2
+statsmodels>=0.14,<1
+PyWavelets>=1.8,<2
+scikit-learn>=1.6,<2
