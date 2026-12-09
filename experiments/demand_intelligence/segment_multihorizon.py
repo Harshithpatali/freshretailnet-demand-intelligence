@@ -15,6 +15,10 @@ from sklearn.metrics import mean_absolute_error, mean_squared_error
 ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT))
 from src.train_model import RAW, env, load_features_from_frame
+from scripts.feature_availability_audit import (
+    target_calendar_feature_audit,
+    validate_known_dataset_schema,
+)
 
 OUT="demand-segmentation-multihorizon-artifacts"
 GROUP=["store_id","product_id"]
@@ -132,6 +136,7 @@ def main():
    s3.download_file(bucket,key,str(path)); raw[split]=pl.read_parquet(path)
   raw_cols=raw["train"].columns
   combined=pl.concat([raw["train"],raw["eval"]],how="diagonal_relaxed").sort(GROUP+["dt"])
+  validate_known_dataset_schema(combined.columns)
   base=load_features_from_frame(combined)
   # Identify optional numeric price/promotion fields in the raw schema, then
   # join only their previous-observation values into the forecast-safe frame.
@@ -145,6 +150,9 @@ def main():
      optional.append(column)
   frame=add_lagged_optional_covariates(base,combined,optional)
   frame=add_demand_profile(frame)
+  feature_availability_audit=target_calendar_feature_audit(
+   combined.columns, [column for column in frame.columns if column not in {"date","sale_amount"}]
+  )
   horizon_results=[]; pred_rows=[]; segment_rows=[]; audits=[]
   all_dates=sorted(pd.to_datetime(frame["date"].to_list()).normalize().unique())
   eval_source_dates=sorted(pd.to_datetime(raw["eval"]["dt"].to_list()).normalize().unique())
@@ -199,6 +207,7 @@ def main():
   report={"experiment":"demand segmentation + direct multi-horizon forecasting","horizons":horizon_results,
    "segment_metrics":segment_rows,"horizon_audit":audits,"raw_columns":raw_cols,
    "optional_price_promotion_columns_detected":optional,
+   "feature_availability_audit":feature_availability_audit,
    "holiday_data_available":any(re.search(r"holiday|festival",c,re.I) for c in raw_cols),
    "holiday_note":"No external holiday calendar was introduced. Only target-date calendar features are used; holiday features require a documented source field/calendar.",
    "demand_segmentation":"Trailing 56-observation ADI/CV² categories: smooth, intermittent, erratic, lumpy; computed from history ending at origin_date-1.",
