@@ -44,11 +44,54 @@ jobs:
           overview="$(curl --fail --silent --show-error --location --retry 12 --retry-all-errors --retry-delay 10 --max-time 25 "$API_BASE_URL/api/v1/overview")"
           python -c 'import json,sys; p=json.loads(sys.argv[1]); status=p.get("artifact_status", {}); required=("point_forecast", "quantile_forecast"); missing=[k for k in required if status.get(k, {}).get("available") is not True]; assert not missing, {"missing_or_unavailable": missing, "artifact_status": status}; print("Point and quantile artifacts are available through the API")' "$overview"
 
-      - name: Check Streamlit landing page responds
+      - name: Install Chromium for browser-based Streamlit verification
+        run: |
+          python -m pip install --disable-pip-version-check playwright
+          python -m playwright install --with-deps chromium
+
+      - name: Verify Streamlit dashboard and API-backed overview in Chromium
         shell: bash
         run: |
-          set -euo pipefail
-          status="$(curl --silent --show-error --location --retry 12 --retry-all-errors --retry-delay 10 --max-time 25 --output /tmp/streamlit.html --write-out '%{http_code}' "$STREAMLIT_URL")"
-          test "$status" = "200"
-          grep -qi "streamlit" /tmp/streamlit.html
-          echo "Streamlit landing page returned HTTP 200"
+          python - <<'PY'
+          import os
+          from playwright.sync_api import sync_playwright
+
+          with sync_playwright() as playwright:
+              browser = playwright.chromium.launch()
+              page = browser.new_page(viewport={"width": 1440, "height": 1000})
+              response = page.goto(
+                  os.environ["STREAMLIT_URL"],
+                  wait_until="domcontentloaded",
+                  timeout=180_000,
+              )
+              if response is None or response.status != 200:
+                  status = None if response is None else response.status
+                  raise RuntimeError(f"Streamlit browser navigation returned HTTP {status}; URL={page.url}")
+
+              page.wait_for_selector(
+                  '[data-testid="stAppViewContainer"]',
+                  state="visible",
+                  timeout=120_000,
+              )
+              page.get_by_text(
+                  "From demand signals to better decisions",
+                  exact=False,
+              ).wait_for(state="visible", timeout=120_000)
+              page.get_by_text(
+                  "API readiness: ready",
+                  exact=False,
+              ).wait_for(state="visible", timeout=120_000)
+              page.get_by_text(
+                  "Evaluation MAE",
+                  exact=False,
+              ).wait_for(state="visible", timeout=120_000)
+
+              body = page.locator("body").inner_text()
+              if "Could not reach the FastAPI service" in body:
+                  raise RuntimeError("The Streamlit page rendered but could not reach its configured FastAPI service.")
+
+              print("Streamlit browser navigation: HTTP 200")
+              print("Dashboard hero, API readiness and API-backed forecast metrics rendered.")
+              print(f"Final browser URL: {page.url}")
+              browser.close()
+          PY
