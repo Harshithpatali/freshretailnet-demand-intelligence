@@ -72,3 +72,31 @@ Next experiments should:
 - `inventory-optimizer-artifacts/inventory_optimizer_manifest.json`
 
 Each artifact also has an immutable copy under `experiment-runs/ac1b611d31fc/46142217478-attempt-1/`.
+
+
+## Distribution-policy challenger rerun — 9 December 2026
+
+**Workflow:** [Service-Level Inventory Decision Optimization #48314363755](https://github.com/Harshithpatali/freshretailnet-demand-intelligence/actions/runs/48314363755)  
+**Code commit:** `a075e356e650e05aca2fc0ef9306a433ddc235ba`  
+**Population:** FreshRetailNet-LT; 842 stores, 2,613 store-product series, five later evaluation windows per series (13,065 windows total).
+
+The lognormal reference was compared with an empirical-bootstrap alternative using five earlier seven-day calibration samples per series. Both approaches used the same capacity, pack, MOQ and cost assumptions and were scored against the same later windows.
+
+| Scenario | Distribution | Expected fill | Later empirical fill | Cycle service | Capacity-limited stores | Simulated cost |
+|---|---|---:|---:|---:|---:|---:|
+| Balanced 90% | Lognormal | 94.19% | **79.66%** | 32.72% | 60 | 134,796 |
+| Balanced 90% | Empirical bootstrap | 93.43% | **79.41%** | 32.90% | 107 | 135,578 |
+| Constrained 90% | Lognormal | 71.04% | **60.07%** | 7.88% | 842 | 195,983 |
+| Constrained 90% | Empirical bootstrap | 70.96% | **59.84%** | 10.62% | 842 | 193,004 |
+| Tight 95% | Lognormal | 49.77% | **42.48%** | 3.22% | 842 | 247,622 |
+| Tight 95% | Empirical bootstrap | 49.77% | **41.94%** | 6.11% | 842 | 237,891 |
+
+The empirical-bootstrap challenger did **not** improve empirical fill in any scenario:
+- Balanced: fill fell by 0.25 percentage points and simulated cost increased by about 0.58%.
+- Constrained: fill fell by 0.23 percentage points, while simulated cost decreased by about 1.52%.
+- Tight: fill fell by 0.53 percentage points, while simulated cost decreased by about 3.93%.
+
+No service target was reached. The challenger is therefore **not promoted**. Lower simulated cost in the constrained scenarios does not establish a better policy when the achieved fill rate is also lower. The five-sample empirical support also has weak tail resolution.
+
+The lognormal distribution remains the reference implementation. This experiment has improved the evidence trail, not solved the replenishment problem. The persistent gap points to a combination of binding replenishment capacity, short calibration history and mismatch between the calibrated protection-demand distribution and later windows. A stronger next test requires more independent calibration periods and/or operationally grounded capacity and demand inputs—not another distribution swap using the same five samples.
+
