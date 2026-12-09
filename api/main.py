@@ -906,6 +906,22 @@ def inventory_optimizer_distributions():
     return {"total": int(len(frame)), "rows": frame.fillna("").to_dict(orient="records")}
 
 
+@app.get("/api/v1/inventory/optimizer/distribution-policies")
+def inventory_optimizer_distribution_policies():
+    key = "inventory-optimizer-artifacts/inventory_optimizer_distribution_policy_comparison.csv"
+    frame = _safe_csv(key)
+    frame = _require_columns(
+        frame, key,
+        {
+            "scenario", "distribution_method", "target_fill_rate",
+            "theoretical_expected_fill_rate", "empirical_fill_rate",
+            "empirical_cycle_service_level", "empirical_service_target_met",
+            "capacity_limited_store_count", "total_simulated_cost",
+        },
+    )
+    return {"total": int(len(frame)), "rows": frame.fillna("").to_dict(orient="records")}
+
+
 @app.get("/api/v1/forecast-research/summary")
 def forecast_research_summary():
     return _safe_json("forecast-research-artifacts/forecast_research_summary.json")
