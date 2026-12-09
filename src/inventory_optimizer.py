@@ -11,6 +11,7 @@ All cost, volume, capacity and MOQ inputs are explicit planning assumptions.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import json
 from math import ceil, log, sqrt
 from typing import Any
 
@@ -105,7 +106,26 @@ def _candidate_orders(row: pd.Series, max_options: int = 60) -> np.ndarray:
     return np.concatenate(([0.0], counts.astype(float) * pack))
 
 
-def _candidate_table(row: pd.Series, max_options: int) -> pd.DataFrame:
+def _empirical_samples(row: pd.Series) -> np.ndarray:
+    """Read the per-SKU calibration-window demand samples used by the empirical challenger."""
+    raw = row.get("empirical_demand_samples_json")
+    if raw is None or (isinstance(raw, float) and np.isnan(raw)):
+        raise ValueError("empirical_bootstrap requires empirical_demand_samples_json")
+    try:
+        values = json.loads(raw) if isinstance(raw, str) else raw
+        samples = np.asarray(values, dtype=float).reshape(-1)
+    except (TypeError, ValueError, json.JSONDecodeError) as exc:
+        raise ValueError("Invalid empirical demand samples") from exc
+    if len(samples) < 2 or not np.isfinite(samples).all() or (samples < 0).any():
+        raise ValueError("Empirical demand samples must contain at least two finite non-negative values")
+    return samples
+
+
+def _candidate_table(
+    row: pd.Series,
+    max_options: int,
+    distribution_method: str = "moment_lognormal",
+) -> pd.DataFrame:
     orders = _candidate_orders(row, max_options=max_options)
     mean = float(row.demand_mean)
     std = float(row.demand_std)
@@ -117,14 +137,32 @@ def _candidate_table(row: pd.Series, max_options: int) -> pd.DataFrame:
     if min(mean, std, position, volume, hold_cost, shortage_cost, fixed_order) < 0 or volume <= 0:
         raise ValueError(f"Invalid non-negative input for store/product {row.store_id}/{row.product_id}")
     stock = position + orders
-    short = np.array([lognormal_expected_shortage(mean, std, float(s)) for s in stock])
-    leftover = np.array([lognormal_expected_leftover(mean, std, float(s)) for s in stock])
-    cycle = np.array([lognormal_cycle_service(mean, std, float(s)) for s in stock])
-    fulfilled = np.maximum(0.0, mean - short)
+    if distribution_method == "moment_lognormal":
+        expected_demand = mean
+        short = np.array([lognormal_expected_shortage(mean, std, float(s)) for s in stock])
+        leftover = np.array([lognormal_expected_leftover(mean, std, float(s)) for s in stock])
+        cycle = np.array([lognormal_cycle_service(mean, std, float(s)) for s in stock])
+    elif distribution_method == "empirical_bootstrap":
+        samples = _empirical_samples(row)
+        expected_demand = float(samples.mean())
+        if not np.isclose(expected_demand, mean, rtol=1e-3, atol=1e-6):
+            raise ValueError(
+                "Empirical sample mean must match demand_mean so the MILP service constraint "
+                "uses the same demand denominator"
+            )
+        short = np.array([np.maximum(samples - s, 0.0).mean() for s in stock])
+        leftover = np.array([np.maximum(s - samples, 0.0).mean() for s in stock])
+        cycle = np.array([(samples <= s + 1e-12).mean() for s in stock])
+    else:
+        raise ValueError(
+            "distribution_method must be 'moment_lognormal' or 'empirical_bootstrap'"
+        )
+    fulfilled = np.maximum(0.0, expected_demand - short)
     costs = hold_cost * leftover + shortage_cost * short + (orders > 0) * fixed_order
     return pd.DataFrame({
         "order_qty": orders,
         "stock_position": stock,
+        "distribution_mean": expected_demand,
         "expected_fulfilled": fulfilled,
         "expected_shortage": short,
         "expected_leftover": leftover,
@@ -143,6 +181,7 @@ def optimize_store_orders(
     replenishment_capacity: float,
     max_options_per_sku: int = 60,
     time_limit_seconds: float = 30.0,
+    distribution_method: str = "moment_lognormal",
 ) -> tuple[pd.DataFrame, dict[str, Any]]:
     """Optimize one store's assortment subject to service and capacity constraints.
 
@@ -165,13 +204,13 @@ def optimize_store_orders(
 
     items = items.reset_index(drop=True).copy()
     candidate_frames = [
-        _candidate_table(row, max_options_per_sku)
+        _candidate_table(row, max_options_per_sku, distribution_method)
         for _, row in items.iterrows()
     ]
     starts = np.cumsum([0] + [len(frame) for frame in candidate_frames])
     n_variables = int(starts[-1])
     n_items = len(items)
-    total_mean = float(items.demand_mean.sum())
+    total_mean = float(sum(frame["distribution_mean"].iloc[0] for frame in candidate_frames))
     if total_mean <= 0:
         chosen = [0] * n_items
         selected = [frame.iloc[index] for frame, index in zip(candidate_frames, chosen)]
@@ -271,7 +310,7 @@ def optimize_store_orders(
     for column in selected_options[0].index:
         decisions[column] = [option[column] for option in selected_options]
 
-    expected_demand = float(items.demand_mean.sum())
+    expected_demand = float(decisions["distribution_mean"].sum())
     expected_fulfilled = float(decisions.expected_fulfilled.sum())
     expected_shortage = float(decisions.expected_shortage.sum())
     total_order = float(decisions.order_qty.sum())
@@ -296,6 +335,7 @@ def optimize_store_orders(
         "solver_objective": float(result.fun) if result.fun is not None else None,
         "mip_gap": float(getattr(result, "mip_gap", np.nan)),
         "target_fill_rate": float(target_fill_rate),
+        "distribution_method": distribution_method,
         "achieved_fill_rate": float(achieved_fill),
         "service_target_met": bool(service_target_met),
         "weighted_cycle_service_level": weighted_cycle,
@@ -337,6 +377,7 @@ def optimize_network(
     unit_shortage_cost: float = 2.0,
     fixed_order_cost: float = 5.0,
     max_options_per_sku: int = 60,
+    distribution_method: str = "moment_lognormal",
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Optimize each store's replenishment allocation under shared capacity.
 
@@ -387,6 +428,7 @@ def optimize_network(
             storage_capacity=storage_capacity,
             replenishment_capacity=replenishment_capacity,
             max_options_per_sku=max_options_per_sku,
+            distribution_method=distribution_method,
         )
         decisions["store_id"] = str(store_id)
         decisions["target_fill_rate"] = target_fill_rate
@@ -398,6 +440,7 @@ def optimize_network(
             "replenishment_capacity_days": replenishment_capacity_days,
             "max_order_days_per_sku": max_order_days_per_sku,
             "protection_days": protection_days,
+            "distribution_method": distribution_method,
             **summary,
         })
     return (
