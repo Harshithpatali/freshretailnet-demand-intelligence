@@ -61,13 +61,11 @@ The results are from the feature-contract v1 training run [#48277851157](https:/
 | Global split-conformal P10–P90 | 77.28% |
 | Nominal target | 80.00% |
 
-Calibration did not reach the nominal 80% target. The most severe stockout-exposure segment (16+ contemporaneous stockout hours) had only **42.89%** interval coverage across 12,541 rows. The interval is not an 80% service guarantee and is not suitable as a high-stockout service promise. See the [quantile evaluation](docs/results/quantile_evaluation.md) and [monitoring report](docs/results/forecast_monitoring.md).
+Calibration did not reach the nominal 80% target. The most severe stockout-exposure segment (16+ contemporaneous stockout hours) had only **42.89%** interval coverage across 12,541 rows. A validation-fitted 95% sensitivity interval raises this segment to **78.67%** (93.51% overall), but its mean width rises to 1.846 from 1.457 and it still under-covers. Wider intervals are shown as a trade-off, not promoted as a high-stockout service promise. See the [quantile evaluation](docs/results/quantile_evaluation.md) and [monitoring report](docs/results/forecast_monitoring.md).
 
 ## Inventory analysis: separate cohort, explicit caveats
 
-Inventory optimizer and later scenario evidence uses the **separate FreshRetailNet-LT population**, not the original FreshRetailNet-50K benchmark above. In the last recorded optimizer run, the 90% target scenario produced 79.63% empirical fill; constrained 90% and tight 95% scenarios produced 60.10% and 42.50%. The requested empirical service targets were not met.
-
-A separate 70-day simulation also found that the calibrated specialist did not improve fill over the baseline in the evaluated lead-time/review-period scenarios. These are simulations using observed-sales proxies and illustrative assumptions, not measured retailer outcomes, savings or live service-level guarantees. Full cohort boundaries and results are in the [evidence report](docs/EVIDENCE_STATUS_2026-12-09.md).
+Inventory optimizer and later scenario evidence uses the **separate FreshRetailNet-LT population**, not the original FreshRetailNet-50K benchmark above. In the latest rerun, empirical fill was 79.66% for balanced 90%, 60.07% for constrained 90% and 42.48% for tight 95%; every scenario missed its requested target. A five-sample empirical-bootstrap demand challenger did not improve fill in any scenario and was not promoted. These are simulations using observed-sales proxies and illustrative assumptions, not measured retailer outcomes, savings or live service-level guarantees. See the [inventory backtest](docs/results/inventory_optimizer_backtest.md) and [evidence report](docs/EVIDENCE_STATUS_2026-12-09.md) for the comparisons and population boundaries.
 
 ## What the project demonstrates
 
