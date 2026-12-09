@@ -14,7 +14,7 @@ from botocore.config import Config
 
 ROOT=Path(__file__).resolve().parents[2]; sys.path.insert(0,str(ROOT))
 from src.train_model import RAW, env, load_features_from_frame
-from scripts.feature_availability_audit import target_calendar_feature_audit, DETERMINISTIC_TARGET_DATE_FEATURES
+from scripts.feature_availability_audit import (\n validate_known_dataset_schema, target_calendar_feature_audit, DETERMINISTIC_TARGET_DATE_FEATURES\n)
 from scripts.artifact_provenance import build_provenance, upload_versioned_artifact
 
 OUT=os.getenv("SEGMENT_BACKTEST_PREFIX","segment-rolling-backtest-artifacts").strip("/")
@@ -170,7 +170,7 @@ def main():
   # Keep origin-date calendar fields intact for production-baseline parity.
   # Only deterministic date transforms are available without an external
   # forecast-time calendar contract. Dataset-supplied future flags are excluded.
-  calendar_availability_audit=target_calendar_feature_audit(combined.columns)
+  calendar_availability_audit=target_calendar_feature_audit(\n   combined.columns, [c for c in frame.columns if c not in {"date","sale_amount"}]\n  )
   calcols=[]
   target_cal_cols=[]
   if calcols:
