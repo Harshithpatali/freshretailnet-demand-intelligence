@@ -131,3 +131,24 @@ The conditional and risk-conditioned variants improve high-exposure coverage onl
 - Preserve the seven-day evaluation limitation and obtain a later untouched temporal period before any promotion decision.
 
 The target remains globally normalized observed sales, not guaranteed unconstrained demand. Evaluation-day stockout exposure is used only for post-hoc coverage diagnostics; calibration selection uses prior-only history or predicted risk.
+
+
+## Conformal radius sensitivity — validation-only fit (9 December 2026)
+
+**Workflow:** [Train FreshRetailNet Quantile Forecasts #48314047196](https://github.com/Harshithpatali/freshretailnet-demand-intelligence/actions/runs/48314047196)  
+**Code commit:** `799acab799d656df4af653e693d73e0365271be4`  
+**Output:** `quantile-model-artifacts/calibration_level_sensitivity.csv`
+
+To test whether a more conservative interval can reduce under-coverage, conformal radii were fitted on the chronological validation window at nominal levels of 80%, 85%, 90% and 95%. Each radius was then applied unchanged to the same held-out evaluation predictions. Evaluation-day stockout exposure was used only for retrospective subgroup reporting; it did not select or fit the intervals.
+
+| Nominal coverage | Overall held-out coverage | Overall mean width | 16h+ held-out coverage | 16h+ mean width |
+|---:|---:|---:|---:|---:|
+| 80% | 77.28% | 1.210 | 42.89% | 1.457 |
+| 85% | 82.27% | 1.310 | 50.69% | 1.539 |
+| 90% | 87.66% | 1.451 | 63.86% | 1.647 |
+| 95% | 93.51% | 1.713 | 78.67% | 1.846 |
+
+The 16h+ group contains 12,541 evaluation rows. Wider radii improve coverage monotonically, but even a 95% validation target yields only 78.67% held-out coverage in that group. The overall coverage at the 95% setting is 93.51%, but the mean interval is 42% wider than the 80% setting (1.713 vs 1.210). This is a clear coverage/width trade-off rather than a calibration fix.
+
+**Decision:** retain the 80% interval as the baseline diagnostic; show the 85/90/95% sensitivity as an explicitly wider uncertainty alternative, not as a promoted forecast or service guarantee. No setting currently achieves reliable high-stockout coverage. Do not present 95%-nominal intervals as 95% achieved coverage, and do not use them as a replenishment promise.
+
