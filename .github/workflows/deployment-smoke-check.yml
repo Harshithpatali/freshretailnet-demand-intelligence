@@ -1,4 +1,4 @@
-name: Live API and dashboard smoke checks
+name: live-api-dashboard-smoke
 
 on:
   workflow_dispatch:
