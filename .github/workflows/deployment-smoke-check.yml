@@ -49,6 +49,124 @@ jobs:
           python -m pip install --disable-pip-version-check playwright
           python -m playwright install --with-deps chromium
 
+      - name: Wake Streamlit Community Cloud app
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import os
+          from playwright.sync_api import sync_playwright
+
+          wake_text = "This app has gone to sleep due to inactivity."
+          wake_button = "Yes, get this app back up!"
+
+          with sync_playwright() as playwright:
+              browser = playwright.chromium.launch()
+              context = browser.new_context(
+                  viewport={"width": 1440, "height": 1000},
+                  user_agent=(
+                      "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+                      "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+                  ),
+                  locale="en-US",
+              )
+              page = context.new_page()
+              response = page.goto(
+                  os.environ["STREAMLIT_URL"],
+                  wait_until="domcontentloaded",
+                  timeout=180_000,
+              )
+              status = None if response is None else response.status
+              print(f"Initial navigation status: {status}; final URL: {page.url}")
+              if response is None or status != 200:
+                  raise RuntimeError(f"Streamlit navigation returned HTTP {status}; URL={page.url}")
+
+              if wake_text in page.locator("body").inner_text(timeout=15_000):
+                  print("Streamlit Community Cloud reports the app is asleep; requesting wake-up.")
+                  page.get_by_role("button", name=wake_button).click(timeout=15_000)
+                  page.get_by_text(
+                      "From demand signals to better decisions",
+                      exact=False,
+                  ).wait_for(state="visible", timeout=240_000)
+
+              page.wait_for_selector(
+                  '[data-testid="stAppViewContainer"]',
+                  state="visible",
+                  timeout=120_000,
+              )
+              page.get_by_text(
+                  "From demand signals to better decisions",
+                  exact=False,
+              ).wait_for(state="visible", timeout=120_000)
+              page.get_by_text(
+                  "API readiness: ready",
+                  exact=False,
+              ).wait_for(state="visible", timeout=120_000)
+              page.get_by_text(
+                  "Evaluation MAE",
+                  exact=False,
+              ).wait_for(state="visible", timeout=120_000)
+
+              body = page.locator("body").inner_text()
+              if "Could not reach the FastAPI service" in body:
+                  raise RuntimeError("Streamlit rendered but could not reach its configured FastAPI service.")
+
+              print("Streamlit dashboard rendered successfully in Chromium.")
+              print("API readiness and API-backed forecast metrics are visible.")
+              print(f"Final browser URL: {page.url}")
+              browser.close()
+          PY
+name: Live API and dashboard smoke checks
+
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows:
+      - API and dashboard quality checks
+    types:
+      - completed
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  live-smoke:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      API_BASE_URL: https://freshretailnet-demand-intelligence.onrender.com
+      STREAMLIT_URL: https://freshretailnet-demand-intelligence-v1.streamlit.app/
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check API liveness and R2 readiness
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$(curl --fail --silent --show-error --location --retry 12 --retry-all-errors --retry-delay 10 --max-time 25 "$API_BASE_URL/")"
+          python -c 'import json,sys; p=json.loads(sys.argv[1]); assert p.get("status") == "ok" and p.get("health") == "/health", p; print("API root index passed")' "$root"
+
+          health="$(curl --fail --silent --show-error --location --retry 12 --retry-all-errors --retry-delay 10 --max-time 25 "$API_BASE_URL/health")"
+          python -c 'import json,sys; p=json.loads(sys.argv[1]); assert p.get("status") == "ok", p; print("API liveness passed:", p)' "$health"
+
+          ready="$(curl --fail --silent --show-error --location --retry 12 --retry-all-errors --retry-delay 10 --max-time 25 "$API_BASE_URL/ready")"
+          python -c 'import json,sys; p=json.loads(sys.argv[1]); assert p.get("status") == "ready" and p.get("r2_reachable") is True, p; print("R2 readiness passed")' "$ready"
+
+      - name: Check published point and quantile artifacts through API
+        shell: bash
+        run: |
+          set -euo pipefail
+          overview="$(curl --fail --silent --show-error --location --retry 12 --retry-all-errors --retry-delay 10 --max-time 25 "$API_BASE_URL/api/v1/overview")"
+          python -c 'import json,sys; p=json.loads(sys.argv[1]); status=p.get("artifact_status", {}); required=("point_forecast", "quantile_forecast"); missing=[k for k in required if status.get(k, {}).get("available") is not True]; assert not missing, {"missing_or_unavailable": missing, "artifact_status": status}; print("Point and quantile artifacts are available through the API")' "$overview"
+
+      - name: Install Chromium for browser-based Streamlit verification
+        run: |
+          python -m pip install --disable-pip-version-check playwright
+          python -m playwright install --with-deps chromium
+
       - name: Verify Streamlit dashboard and API-backed overview in Chromium
         shell: bash
         run: |
