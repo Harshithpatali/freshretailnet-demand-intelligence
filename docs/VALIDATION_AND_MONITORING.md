@@ -2,6 +2,14 @@
 
 This document describes the extended validation work added to the repository. The workflows publish results only after they complete and verify their R2 uploads; source code or a workflow being present is not evidence that a result has completed.
 
+## 0. Forecast-time feature contract
+
+The shared point-forecast feature builder now uses an explicit allowlist: static store/product identifiers, deterministic calendar fields, and historical sales/stock features shifted or rolled over prior observations. It does not dynamically admit every unexcluded source column. Dataset-supplied target-day discount, holiday/activity indicators and realized weather measurements are excluded because the public files do not provide timestamped issue-time vintages proving they were available before a forecast was issued. New source columns fail closed in the point and quantile training workflows until their availability is reviewed.
+
+The multi-horizon segmentation experiment may use a numeric price/promotion covariate only after joining its previous-observation value from the raw history. It never uses the target-day value. A planned discount feed or weather forecast can be considered later only with a documented publication timestamp and forecast cutoff.
+
+The prior published point and quantile results were generated before this stricter contract was introduced. Rerun both training workflows, inspect the feature lists in their manifests, and replace the headline metrics only after the new runs complete. A lower but defensible score is preferable to an inflated score based on unverified future information.
+
 ## 1. Temporal validation
 
 The segment-specialist backtest uses five disjoint chronological test windows (ROLLING_FOLDS=5 by default), an expanding training history and a preceding seven-day validation block. Each horizon is paired only when the target date is exactly 1, 7 or 14 calendar days ahead. The test block length is constrained by the available date history; the fold audit records actual train, validation and test dates and row counts.
