@@ -2,8 +2,8 @@
 
 ## Current feature-contract v1 result
 
-**Workflow:** [Train FreshRetailNet Demand Model #48270259824](https://github.com/Harshithpatali/freshretailnet-demand-intelligence/actions/runs/48270259824)  
-**Commit:** `fe5ffb5f81da1dd67794baf9dbc806e8b8acd5b6`  
+**Workflow:** [Train FreshRetailNet Demand Model #48270259824](https://github.com/Harshithpatali/freshretailnet-demand-intelligence/actions/runs/48277851157)  
+**Commit:** `43e814ba8a986d075103b9ef6847df3807fe7f03`  
 **Feature contract:** `2026-12-09-v1`  
 **Status:** successful training and artifact publication; forecast-time feature audit passed.
 
