@@ -4,6 +4,11 @@ from datetime import date, timedelta
 import polars as pl
 
 from src.train_model import load_features_from_frame
+from scripts.feature_availability_audit import (
+    forecast_feature_columns,
+    target_calendar_feature_audit,
+    validate_known_dataset_schema,
+)
 
 
 def _daily_frame() -> pl.DataFrame:
@@ -57,3 +62,53 @@ def test_current_day_target_derived_columns_are_not_model_features():
     }
     assert feature_columns.isdisjoint(forbidden)
     assert {"sales_lag_1", "sales_lag_7", "sales_roll_mean_7"} <= feature_columns
+
+
+
+def test_point_model_uses_explicit_forecast_time_allowlist():
+    frame = _daily_frame().with_columns(
+        pl.lit(0.9).alias("discount"),
+        pl.lit(2.0).alias("precpt"),
+        pl.lit(18.0).alias("avg_temperature"),
+        pl.lit(70.0).alias("avg_humidity"),
+        pl.lit(1.5).alias("avg_wind_level"),
+        pl.lit(1).alias("holiday_flag"),
+        pl.lit(1).alias("activity_flag"),
+    )
+    result = load_features_from_frame(frame)
+    feature_columns = set(result.columns) - {"date", "sale_amount"}
+    assert {"store_id", "product_id", "sales_lag_1", "sales_lag_7"} <= feature_columns
+    assert not {
+        "discount", "precpt", "avg_temperature", "avg_humidity",
+        "avg_wind_level", "holiday_flag", "activity_flag",
+    }.intersection(feature_columns)
+    assert feature_columns == set(forecast_feature_columns(result.columns))
+
+
+def test_feature_contract_audit_reports_unverified_target_day_fields():
+    source_columns = {
+        "city_id", "store_id", "product_id", "dt", "sale_amount",
+        "hours_sale", "hours_stock_status", "stock_hour6_22_cnt",
+        "discount", "precpt", "avg_temperature", "avg_humidity",
+        "avg_wind_level", "holiday_flag", "activity_flag",
+        "management_group_id", "first_category_id", "second_category_id",
+        "third_category_id",
+    }
+    selected = ["store_id", "product_id", "sales_lag_1", "day_of_week"]
+    audit = target_calendar_feature_audit(source_columns, selected)
+    assert audit["feature_contract_passed"] is True
+    assert audit["selected_unverified_fields"] == []
+    assert set(audit["unverified_target_day_fields_excluded"]) == {
+        "discount", "precpt", "avg_temperature", "avg_humidity",
+        "avg_wind_level", "holiday_flag", "activity_flag",
+    }
+
+
+def test_feature_contract_fails_closed_on_unreviewed_source_column():
+    with pytest.raises(ValueError, match="Unreviewed FreshRetailNet source columns"):
+        validate_known_dataset_schema({"store_id", "product_id", "new_future_signal"})
+
+
+def test_feature_selector_rejects_missing_required_history():
+    with pytest.raises(ValueError, match="Required forecast-safe features are missing"):
+        forecast_feature_columns({"store_id", "product_id", "day_of_week"})
