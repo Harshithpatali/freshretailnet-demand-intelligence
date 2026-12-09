@@ -2,10 +2,12 @@
 
 **As of:** 9 December 2026  
 **Repository:** Harshithpatali/freshretailnet-demand-intelligence  
-**Model/API release commit tested by the successful training and Render deployment:** 43e814ba8a986d075103b9ef6847df3807fe7f03
-**Evidence documentation commits on main:** README e55a06c, validation guide d001218, external decision report d012da1, consolidated status 1acca98.
+**Main-branch evidence snapshot:** `bba1739c9a6f9996b8357e71f58f5f38f3e81e2a`  
+**Primary point-model baseline commit:** `43e814ba8a986d075103b9ef6847df3807fe7f03`  
+**Quantile sensitivity run:** [#48314047196](https://github.com/Harshithpatali/freshretailnet-demand-intelligence/actions/runs/48314047196)  
+**Inventory distribution comparison run:** [#48314363755](https://github.com/Harshithpatali/freshretailnet-demand-intelligence/actions/runs/48314363755)
 
-A successful workflow means the job ran and artifacts were published. It does not mean the model met a calibration target, the optimizer met an SLA, a later holdout exists, or a public application passed an HTTP smoke test.
+A green workflow establishes only the checks implemented in that workflow. It does not mean the model met a calibration target, the optimizer met a service-level target, an untouched later holdout exists, or every Streamlit interaction passed browser automation.
 
 ## 1. Current status
 
