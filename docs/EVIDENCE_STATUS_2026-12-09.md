@@ -13,7 +13,7 @@ A successful workflow means the job ran and artifacts were published. It does no
 |---|---|---|
 | Forecast-time feature contract and point model | Feature-contract v1 passed; held-out WAPE 35.23% vs 41.83% seasonal-naive | Completed for current benchmark |
 | Prediction intervals | P80: 77.28% overall / 42.89% in 16h+; P95 sensitivity: 93.51% overall / 78.67% in 16h+ | **Improved by widening; still not reliable for high-stockout use** |
-| Service-level optimization | Last 90% target scenario achieved 79.63% empirical fill; constrained scenarios materially lower | **Target not met; external cohort** |
+| Service-level optimization | Latest FreshRetailNet-LT rerun: 79.66%, 60.07%, 42.48% empirical fill for balanced 90%, constrained 90%, tight 95%; empirical distribution challenger performed slightly worse | **Targets not met; no challenger promoted** |
 | Later untouched original-cohort holdout | No gate pass or score published; later snapshot still required | **Blocked** |
 | Render deployment | Live on merged main commit after redeploy; process startup succeeded | Deployment completed |
 | Public API / Streamlit dashboard | API/R2 checks pass; owner-captured dashboard screenshot shows the app rendered and API readiness displayed; headless browser probe remains inconclusive | **Dashboard visibly running; automated full-page verification incomplete** |
@@ -85,6 +85,19 @@ The last verified service-level optimizer run is [#46145312984](https://github.c
 | tight_95pct | 95% | 49.77% | **42.50%** | 842 / 842 | No |
 
 The balanced scenario estimated 785 stores as expected to meet the target, but aggregate empirical fill was only 79.63%. The constrained scenarios were capacity-limited across all 842 stores. The optimizer executed and published artifacts; its requested or theoretical service targets were **not** empirically attained.
+
+### Empirical versus lognormal distribution challenger
+
+The newer [optimizer rerun #48314363755](https://github.com/Harshithpatali/freshretailnet-demand-intelligence/actions/runs/48314363755) compared the lognormal reference against an empirical-bootstrap challenger, using five earlier seven-day calibration blocks and five later evaluation blocks per series. The new comparison artifact is `inventory-optimizer-artifacts/inventory_optimizer_distribution_policy_comparison.csv`.
+
+| Scenario | Lognormal later fill | Empirical-bootstrap later fill | Lognormal cost | Empirical-bootstrap cost |
+|---|---:|---:|---:|---:|
+| balanced_90pct | 79.66% | 79.41% | 134,796 | 135,578 |
+| constrained_90pct | 60.07% | 59.84% | 195,983 | 193,004 |
+| tight_95pct | 42.48% | 41.94% | 247,622 | 237,891 |
+
+The empirical-bootstrap alternative reduced simulated cost in the two constrained scenarios but lowered later empirical fill in all three. It also increased the balanced scenario's capacity-limited store count from 60 to 107. **No service target was achieved and the challenger was not promoted.** The lognormal remains the reference; the new candidate is retained as a rejected experiment. See [inventory optimizer backtest](results/inventory_optimizer_backtest.md).
+
 
 A separate 70-day FreshRetailNet-LT simulation [#48277852176](https://github.com/Harshithpatali/freshretailnet-demand-intelligence/actions/runs/48277852176) completed successfully. Baseline versus calibrated-specialist fill rates were:
 
