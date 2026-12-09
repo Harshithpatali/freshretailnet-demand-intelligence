@@ -1426,6 +1426,68 @@ if active_page == "Forecast monitoring":
                 time_fig.add_hline(y=80, line_dash="dash", annotation_text="80% nominal")
                 time_fig.update_layout(height=400, yaxis_title="Coverage (%)")
                 st.plotly_chart(time_fig, use_container_width=True)
+            try:
+                sensitivity_data = get_json(
+                    "/api/v1/monitoring/forecast-quality/calibration-sensitivity"
+                )
+                sensitivity_df = pd.DataFrame(sensitivity_data.get("rows", []))
+                if not sensitivity_df.empty:
+                    st.markdown("#### Coverage versus interval-width trade-off")
+                    st.caption(
+                        "Conformal radii were fitted on the earlier validation window only, "
+                        "then applied unchanged to held-out evaluation predictions. Wider "
+                        "intervals improve coverage but reduce precision; the highest-stockout "
+                        "segment remains under-covered."
+                    )
+                    segment_df = sensitivity_df[
+                        sensitivity_df["scope"].astype(str) == "stockout_exposure"
+                    ].copy()
+                    sensitivity_fig = px.line(
+                        segment_df,
+                        x="nominal_coverage_pct",
+                        y="evaluation_coverage_pct",
+                        color="exposure_group",
+                        markers=True,
+                        hover_data=["evaluation_rows", "evaluation_mean_interval_width"],
+                        title="Held-out coverage by requested interval level",
+                    )
+                    levels = sorted(
+                        pd.to_numeric(
+                            sensitivity_df["nominal_coverage_pct"], errors="coerce"
+                        ).dropna().unique().tolist()
+                    )
+                    sensitivity_fig.add_scatter(
+                        x=levels, y=levels, mode="lines",
+                        name="Nominal reference", line={"dash": "dash"},
+                    )
+                    sensitivity_fig.update_layout(
+                        height=410,
+                        xaxis_title="Nominal interval coverage (%)",
+                        yaxis_title="Held-out empirical coverage (%)",
+                    )
+                    st.plotly_chart(sensitivity_fig, use_container_width=True)
+                    key_rows = sensitivity_df[
+                        (
+                            (sensitivity_df["scope"] == "overall")
+                            & (sensitivity_df["exposure_group"] == "all")
+                        )
+                        | (
+                            (sensitivity_df["scope"] == "stockout_exposure")
+                            & (sensitivity_df["exposure_group"] == "16_hours")
+                        )
+                    ]
+                    compact_table(
+                        key_rows[
+                            [
+                                "exposure_group", "nominal_coverage_pct",
+                                "evaluation_coverage_pct",
+                                "evaluation_mean_interval_width", "evaluation_rows",
+                            ]
+                        ].sort_values(["exposure_group", "nominal_coverage_pct"]),
+                        240,
+                    )
+            except Exception as exc:
+                st.info(f"Conformal coverage sensitivity is not published yet: {exc}")
         except Exception as exc:
             st.info(f"Stockout-segment coverage artifacts are not published yet: {exc}")
         st.caption("PSI compares the first and second chronological halves of the available evaluation window. It is a retrospective drift signal, not a live training-versus-production test. Exposure-stratified coverage is descriptive and should always be read alongside sample sizes.")
