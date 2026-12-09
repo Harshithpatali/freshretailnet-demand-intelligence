@@ -1050,6 +1050,27 @@ def forecast_quality_monitoring_time_exposure(limit: int = Query(5000, ge=1, le=
     return {"total": int(len(df)), "rows": df.head(limit).fillna("").to_dict(orient="records")}
 
 
+@app.get("/api/v1/monitoring/forecast-quality/calibration-sensitivity")
+def forecast_quality_calibration_sensitivity():
+    key = "quantile-model-artifacts/calibration_level_sensitivity.csv"
+    df = _safe_csv(key)
+    df = _require_columns(
+        df, key,
+        {
+            "scope", "exposure_group", "nominal_coverage_pct",
+            "validation_adjustment", "validation_coverage_pct",
+            "evaluation_coverage_pct", "evaluation_mean_interval_width",
+            "evaluation_rows", "fit_split",
+        },
+    )
+    if not df.empty and set(df["fit_split"].astype(str)) != {"chronological_validation_only"}:
+        raise HTTPException(
+            status_code=503,
+            detail="Calibration sensitivity artifact does not identify validation-only fitting.",
+        )
+    return {"total": int(len(df)), "rows": df.fillna("").to_dict(orient="records")}
+
+
 @app.post("/api/v1/stakeholder/brief")
 def generate_stakeholder_brief(request: StakeholderBriefRequest):
     """Generate a four-part stakeholder explanation using bounded Groq calls."""
