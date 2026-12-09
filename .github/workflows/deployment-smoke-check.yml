@@ -46,16 +46,20 @@ jobs:
           python -m pip install --disable-pip-version-check playwright
           python -m playwright install --with-deps chromium
 
-      - name: Wake Streamlit Community Cloud app
+      - name: Wake and diagnose Streamlit Community Cloud app
+        id: streamlit-browser
         shell: bash
         run: |
           set -euo pipefail
+          mkdir -p /tmp/streamlit-smoke
           python - <<'PY'
           import os
+          from pathlib import Path
           from playwright.sync_api import sync_playwright
 
-          wake_text = "This app has gone to sleep due to inactivity."
-          wake_button = "Yes, get this app back up!"
+          output = Path("/tmp/streamlit-smoke")
+          wake_markers = ("this app has gone to sleep due to inactivity", "this app is sleeping")
+          wake_button_text = "yes, get this app back up!"
 
           with sync_playwright() as playwright:
               browser = playwright.chromium.launch()
@@ -68,48 +72,100 @@ jobs:
                   locale="en-US",
               )
               page = context.new_page()
+              console_errors, page_errors, failed_requests = [], [], []
+              page.on("console", lambda msg: console_errors.append(msg.text) if msg.type == "error" else None)
+              page.on("pageerror", lambda exc: page_errors.append(str(exc)))
+              page.on("requestfailed", lambda req: failed_requests.append(
+                  {"url": req.url, "failure": req.failure}
+              ))
+
               response = page.goto(
                   os.environ["STREAMLIT_URL"],
                   wait_until="domcontentloaded",
                   timeout=180_000,
               )
               status = None if response is None else response.status
-              print(f"Initial navigation status: {status}; final URL: {page.url}")
+              print(f"Initial HTTP status: {status}; URL: {page.url}")
               if response is None or status != 200:
                   raise RuntimeError(f"Streamlit navigation returned HTTP {status}; URL={page.url}")
 
-              if wake_text in page.locator("body").inner_text(timeout=15_000):
-                  print("Streamlit Community Cloud reports the app is asleep; requesting wake-up.")
-                  page.get_by_role("button", name=wake_button).click(timeout=15_000)
-                  page.get_by_text(
-                      "From demand signals to better decisions",
-                      exact=False,
-                  ).wait_for(state="visible", timeout=240_000)
+              page.wait_for_timeout(8_000)
+              body = page.locator("body").inner_text(timeout=20_000)
+              print("Page title:", page.title())
+              print("Visible body text:", body[:3500])
 
-              page.wait_for_selector(
-                  '[data-testid="stAppViewContainer"]',
-                  state="visible",
-                  timeout=120_000,
+              if any(marker in body.lower() for marker in wake_markers):
+                  print("Sleep screen found; requesting wake-up.")
+                  button = page.get_by_role("button", name=wake_button_text)
+                  if button.count() == 0:
+                      button = page.get_by_text(wake_button_text, exact=False)
+                  button.first.click(timeout=20_000)
+                  page.wait_for_timeout(5_000)
+
+              app_ready = False
+              for attempt in range(1, 25):
+                  try:
+                      page.locator('[data-testid="stAppViewContainer"]').wait_for(
+                          state="visible", timeout=10_000
+                      )
+                      app_ready = True
+                      break
+                  except Exception:
+                      body = page.locator("body").inner_text(timeout=10_000)
+                      if any(marker in body.lower() for marker in wake_markers):
+                          button = page.get_by_role("button", name=wake_button_text)
+                          if button.count():
+                              button.first.click(timeout=20_000)
+                      if attempt in (1, 3, 6, 12, 24):
+                          print(f"App container not visible after poll {attempt}; URL={page.url}; title={page.title()}")
+                          print("Visible text:", body[:1800])
+                          page.wait_for_timeout(3_000)
+
+              output.joinpath("page.html").write_text(page.content()[:200_000], encoding="utf-8")
+              output.joinpath("body.txt").write_text(
+                  page.locator("body").inner_text(timeout=10_000)[:20_000], encoding="utf-8"
               )
-              page.get_by_text(
-                  "From demand signals to better decisions",
-                  exact=False,
-              ).wait_for(state="visible", timeout=120_000)
-              page.get_by_text(
-                  "API readiness: ready",
-                  exact=False,
-              ).wait_for(state="visible", timeout=120_000)
-              page.get_by_text(
-                  "Evaluation MAE",
-                  exact=False,
-              ).wait_for(state="visible", timeout=120_000)
+              output.joinpath("frames.txt").write_text(
+                  "\n".join(frame.url for frame in page.frames), encoding="utf-8"
+              )
+              output.joinpath("console-errors.txt").write_text("\n".join(console_errors), encoding="utf-8")
+              output.joinpath("page-errors.txt").write_text("\n".join(page_errors), encoding="utf-8")
+              output.joinpath("failed-requests.txt").write_text(str(failed_requests), encoding="utf-8")
+              page.screenshot(path=str(output / "streamlit.png"), full_page=True)
+
+              if not app_ready:
+                  print("Streamlit diagnostics: app container never became visible.")
+                  print("Frames:", [frame.url for frame in page.frames])
+                  print("Console errors:", console_errors[:30])
+                  print("Page errors:", page_errors[:30])
+                  print("Failed requests:", failed_requests[:30])
+                  browser.close()
+                  raise RuntimeError("Streamlit returned HTTP 200 but did not render its app container.")
+
+              page.get_by_text("From demand signals to better decisions", exact=False).wait_for(
+                  state="visible", timeout=60_000
+              )
+              page.get_by_text("API readiness: ready", exact=False).wait_for(
+                  state="visible", timeout=60_000
+              )
+              page.get_by_text("Evaluation MAE", exact=False).wait_for(
+                  state="visible", timeout=60_000
+              )
 
               body = page.locator("body").inner_text()
               if "Could not reach the FastAPI service" in body:
                   raise RuntimeError("Streamlit rendered but could not reach its configured FastAPI service.")
 
               print("Streamlit dashboard rendered successfully in Chromium.")
-              print("API readiness and API-backed forecast metrics are visible.")
+              print("Dashboard hero, API readiness and API-backed forecast metric are visible.")
               print(f"Final browser URL: {page.url}")
               browser.close()
           PY
+
+      - name: Upload Streamlit diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: streamlit-browser-diagnostics
+          path: /tmp/streamlit-smoke/
+          if-no-files-found: ignore
