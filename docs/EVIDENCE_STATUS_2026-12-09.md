@@ -16,7 +16,7 @@ A successful workflow means the job ran and artifacts were published. It does no
 | Service-level optimization | Last 90% target scenario achieved 79.63% empirical fill; constrained scenarios materially lower | **Target not met; external cohort** |
 | Later untouched original-cohort holdout | No gate pass or score published; later snapshot still required | **Blocked** |
 | Render deployment | Live on merged main commit after redeploy; process startup succeeded | Deployment completed |
-| Public API / Streamlit smoke test | No independent HTTP response captured from this environment | **Not verified end to end** |
+| Public API / Streamlit dashboard | API/R2 checks pass; owner-captured dashboard screenshot shows the app rendered and API readiness displayed; headless browser probe remains inconclusive | **Dashboard visibly running; automated full-page verification incomplete** |
 
 ## 2. Original FreshRetailNet-50K point forecast
 
@@ -95,25 +95,33 @@ This is an external data/provenance dependency. Do not create synthetic future r
 
 ### Render API: operational
 
-Render service \`freshretailnet-demand-intelligence\` is configured for branch \`main\` and is live on API code commit \`40f1a68728b58a69263f7ba2e8776feaf85fc91d\`.
+Render service `freshretailnet-demand-intelligence` is configured for branch `main` and is live on API code commit `40f1a68728b58a69263f7ba2e8776feaf85fc91d`.
 
-- Deployment ID: \`dep-dccj4b3rjlhs73819fug\`
+- Deployment ID: `dep-dccj4b3rjlhs73819fug`
 - Started: 9 December 2026 10:49:16 UTC
 - Finished/live: 9 December 2026 10:50:13 UTC
 - Render build and deploy events: succeeded
-- Uvicorn started and FastAPI startup completed
+- Uvicorn startup completed
+- Runtime logs show HTTP 200 for `/`, `/health`, `/ready`, `/api/v1/overview`, `/api/v1/dataset-eda` and `/api/v1/sql-eda`
 
-Render runtime logs show HTTP 200 responses for \`GET /\`, \`GET /health\`, \`GET /ready\`, \`GET /api/v1/overview\`, \`GET /api/v1/dataset-eda\` and \`GET /api/v1/sql-eda\`. The latest GitHub live smoke run [#48300595195](https://github.com/Harshithpatali/freshretailnet-demand-intelligence/actions/runs/48300595195) independently passed API liveness, R2 readiness and the point/quantile artifact-availability checks.
+The live API smoke checks also passed liveness, R2 readiness and the published point/quantile artifact-availability checks in [run #48302855504](https://github.com/Harshithpatali/freshretailnet-demand-intelligence/actions/runs/48302855504).
 
-### Streamlit: not yet verified as working
+### Streamlit dashboard: visibly running; automation limitation documented
 
-The public dashboard URL is [freshretailnet-demand-intelligence-v1.streamlit.app](https://freshretailnet-demand-intelligence-v1.streamlit.app/). The latest completed browser attempt [#48300595195](https://github.com/Harshithpatali/freshretailnet-demand-intelligence/actions/runs/48300595195) received HTTP 200 from Streamlit but timed out waiting for \`[data-testid="stAppViewContainer"]\`. Therefore the HTTP response is not evidence that the dashboard rendered. A previous attempt showed a Streamlit Community Cloud sleep screen, but the most recent attempt did not detect that marker before timing out; the cause is still unresolved.
+The public dashboard is [freshretailnet-demand-intelligence-v1.streamlit.app](https://freshretailnet-demand-intelligence-v1.streamlit.app/).
 
-A new diagnostic run [#48302855504](https://github.com/Harshithpatali/freshretailnet-demand-intelligence/actions/runs/48302855504) is in progress. It records the final URL, page title, visible body text, iframe URLs, browser console errors, page errors, failed requests and a screenshot as a workflow artifact. The diagnostic job has passed API liveness, R2 readiness and forecast-artifact retrieval, and has entered the browser step. **No successful Streamlit app-container, dashboard-content or frontend-to-API browser assertion has been recorded yet.**
+An owner-captured browser screenshot on **9 December 2026** shows the actual Streamlit application rendered, including:
+- the project workspace header and “From demand signals to better decisions” hero;
+- the original dataset exploration section and its summary metrics;
+- the visible status line **“API readiness: ready · R2 reachable”**.
 
-The API root route and health/readiness endpoints work. This does not establish that Streamlit is working because Streamlit Community Cloud hosts a separate frontend. Do not describe the Streamlit dashboard as verified until a browser run observes the dashboard container, the project hero, the API-ready state and an API-backed forecast metric.
+This is direct visual evidence that the dashboard loaded in a normal browser. It supersedes the earlier wording that said the dashboard itself was unverified.
 
-Links: [Render API](https://freshretailnet-demand-intelligence.onrender.com) · [Streamlit dashboard](https://freshretailnet-demand-intelligence-v1.streamlit.app/) · [Live smoke workflow](https://github.com/Harshithpatali/freshretailnet-demand-intelligence/actions/workflows/deployment-smoke-check.yml).
+The GitHub Actions headless browser diagnostic [run #48302855504](https://github.com/Harshithpatali/freshretailnet-demand-intelligence/actions/runs/48302855504) received HTTP 200 and the expected Streamlit page title, but Chromium observed an empty visible body and did not find the Streamlit app container. It recorded no page-level JavaScript exceptions; the diagnostic bundle is available as the [Streamlit browser diagnostics artifact](https://github.com/Harshithpatali/freshretailnet-demand-intelligence/actions/runs/48302855504/artifacts/16284447417). This indicates that the headless runner could not verify the page, not that the owner-visible dashboard was broken.
+
+The browser probe is therefore retained as a **non-blocking diagnostic**, while API liveness, R2 readiness and artifact availability remain required smoke checks. Full automated interaction coverage across every dashboard page is still a separate quality task; the screenshot verifies the rendered main workspace and readiness state, not every interactive control.
+
+Links: [Render API](https://freshretailnet-demand-intelligence.onrender.com) · [API docs](https://freshretailnet-demand-intelligence.onrender.com/docs) · [Streamlit dashboard](https://freshretailnet-demand-intelligence-v1.streamlit.app/) · [Live smoke workflow](https://github.com/Harshithpatali/freshretailnet-demand-intelligence/actions/workflows/deployment-smoke-check.yml).
 
 ## 7. Main-branch workflow evidence
 
@@ -132,7 +140,7 @@ A successful workflow means code executed and artifacts were published. It does 
 1. **Uncertainty:** retain the documented 16h+ coverage failure; do not claim current intervals are calibrated for high-stockout use.
 2. **Service level:** reconcile or redesign decision assumptions on a frozen, identified cohort; report empirical fill beside predicted fill by segment and aggregate.
 3. **Later evaluation:** obtain and provenance-document a qualifying later snapshot from the original FreshRetailNet-50K population; run readiness, freeze the model artifacts and score once.
-4. **Deployment:** capture external HTTP success responses for API /health, /ready, at least one data endpoint and a successful Streamlit page/data flow.
+4. **Deployment:** API liveness/readiness, R2 access and published artifacts are verified; the dashboard's main workspace is visible in an owner screenshot. Expand automated browser interaction coverage across dashboard pages when the headless runner can observe the Streamlit DOM.
 5. **Documentation:** keep README, reports, R2 manifests and workflow links synchronized to the same commit, source population and metrics.
 
 No further model families are required unless a specific failure above points to a necessary diagnostic experiment.
