@@ -13,7 +13,7 @@ The project is built around a practical retail question: **how can a retailer us
 ![Streamlit](https://img.shields.io/badge/Streamlit-dashboard-FF4B4B)
 ![Cloudflare R2](https://img.shields.io/badge/Cloudflare-R2-F38020)
 
-**Project links:** [Live dashboard](https://freshretailnet-demand-intelligence-v1.streamlit.app/) · Executive decision brief (open it from the dashboard's page navigation) · [Source repository](https://github.com/Harshithpatali/freshretailnet-demand-intelligence)
+**Project links:** [Live dashboard](https://freshretailnet-demand-intelligence-v1.streamlit.app/) · Executive decision brief (open it from the dashboard's page navigation) · [Evidence status](docs/EVIDENCE_STATUS_2026-12-09.md) · [Source repository](https://github.com/Harshithpatali/freshretailnet-demand-intelligence)
 
 The API is hosted on a free service tier and may take additional time to respond after a period of inactivity while the service starts.
 
@@ -51,19 +51,19 @@ The point-forecast model was evaluated on the held-out evaluation period from **
 | RMSE | **0.721** | 0.836 | **13.7% lower** |
 | Bias | **+2.11%** | +0.28% | Small positive aggregate model bias |
 
-These are the held-out feature-contract v1 results from [the successful point-forecast training run](https://github.com/Harshithpatali/freshretailnet-demand-intelligence/actions/runs/48270259824). The seven-day evaluation spans 26 June to 2 July 2024 and contains 350,000 rows. Validation performance was stronger (MAE 0.367, WAPE 32.60%), but those are not the headline held-out results. The dataset target is globally normalized observed sales, not raw physical units or revenue.
+These are the held-out feature-contract v1 results from [the successful point-forecast training run](https://github.com/Harshithpatali/freshretailnet-demand-intelligence/actions/runs/48277851157). The seven-day evaluation spans 26 June to 2 July 2024 and contains 350,000 rows. Validation performance was stronger (MAE 0.367, WAPE 32.60%), but those are not the headline held-out results. The dataset target is globally normalized observed sales, not raw physical units or revenue.
 
 ### Quantile forecasting
 
 In addition to point predictions, the project trains quantile models to estimate P10, P50 and P90 forecasts. These estimates provide a representation of forecast uncertainty that can be used when comparing inventory policies under different service-level assumptions.
 
-The last published pre-contract P10–P90 interval achieved **77.46% empirical coverage**, compared with an 80% nominal target. Coverage was especially weak in the 16+ stockout-hour group (39.64%). These results are not evidence of a reliable 80% service interval; the quantile training workflow is being rerun under the stricter feature contract.
+The main-branch feature-contract v1 quantile rerun completed successfully on 9 December 2026 ([run #48277851374](https://github.com/Harshithpatali/freshretailnet-demand-intelligence/actions/runs/48277851374)). On the held-out evaluation partition, the raw P10–P90 interval covered **73.95%** of observations (mean width 1.158); global split-conformal calibration raised coverage to **77.28%** (mean width 1.210), still below the 80% nominal target. Coverage by contemporaneous stockout exposure was 79.59% (0h), 76.01% (1–2h), 77.53% (3–5h), 79.75% (6–9h), 72.85% (10–15h) and only **42.89%** (16h+, 12,541 rows). Candidate conditional and risk-conditioned calibrations did not resolve the 16h+ failure (43.21% and 43.56% respectively). The interval is **not** an 80% service guarantee and is not promoted for high-stockout decisions.
 
 ### Inventory analysis
 
 Forecast outputs are also used in inventory-policy simulations and a service-level-constrained replenishment optimizer. The analysis considers trade-offs between simulated service levels and costs under configurable assumptions.
 
-In the reported simulation, the calibrated P90 policy achieved a higher fill rate than the baseline policy, but also incurred a higher simulated total cost under the assumptions used. These are model-based scenario results, not observed operational outcomes or verified financial savings.
+The inventory evidence is deliberately separated by dataset. The service-level optimizer consumes the **separate FreshRetailNet-LT population**, not the original FreshRetailNet-50K benchmark. Its last verified 90% target scenario reported 79.63% empirical fill (not 90%); constrained 90% and tight 95% scenarios achieved only 60.10% and 42.50% empirical fill. All scenarios missed their requested aggregate service target. A newer 70-day FreshRetailNet-LT simulation also showed no fill-rate gain from the calibrated specialist: 90.50% vs 90.29% (1-day lead/review), 88.38% vs 88.06% (3-day lead/1-day review), 84.58% vs 84.07% (7-day lead/1-day review), and 67.06% vs 66.69% under the constrained 7-day lead/7-day review case. These are simulated observed-sales-proxy outcomes, not retailer service guarantees, operational outcomes or measured financial savings. See the [evidence status report](docs/EVIDENCE_STATUS_2026-12-09.md) for population boundaries and workflow references.
 
 Detailed evaluation outputs and experiment reports are available in [docs/results/](docs/results/) and [the advanced inventory and forecast research notes](docs/ADVANCED_INVENTORY_AND_FORECAST_RESEARCH.md).
 
@@ -328,7 +328,7 @@ The reported results should be interpreted in the context of the dataset, target
 
 1. **Observed sales are not necessarily unconstrained demand.** The model predicts observed `sale_amount`. When a product is unavailable, recorded sales may be lower than the demand that would have occurred if stock had been available. The model should not be described as directly estimating latent demand.
 2. **Aggregate under-forecasting remains.** The reported bias is approximately −5.40%. This matters when forecasts are used as inputs to inventory decisions.
-3. **Prediction intervals are not yet at their nominal coverage.** The calibrated P10–P90 interval achieved 77.46% coverage against an 80% target.
+3. **Prediction intervals are not yet at their nominal coverage.** The calibrated P10–P90 interval achieved 77.28% coverage against an 80% target; coverage falls to 42.89% for observations with 16h+ contemporaneous stockout exposure.
 4. **Inventory outputs are simulation results.** Fill rates and costs depend on the configured lead times, review periods, holding costs, shortage penalties and ordering costs. They are not measured business savings.
 5. **Descriptive patterns are not causal estimates.** Associations across discounts, calendar indicators, stockout exposure and observed sales do not establish causal effects.
 6. **Different experiments use different evaluation designs.** Multi-horizon experiments and external research comparisons should not be directly compared with the one-day-ahead benchmark unless their populations, horizons and evaluation protocols are aligned.
