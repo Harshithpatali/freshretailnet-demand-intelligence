@@ -8,7 +8,7 @@ The shared point-forecast feature builder now uses an explicit allowlist: static
 
 The multi-horizon segmentation experiment may use a numeric price/promotion covariate only after joining its previous-observation value from the raw history. It never uses the target-day value. A planned discount feed or weather forecast can be considered later only with a documented publication timestamp and forecast cutoff.
 
-The prior published point and quantile results were generated before this stricter contract was introduced. Rerun both training workflows, inspect the feature lists in their manifests, and replace the headline metrics only after the new runs complete. A lower but defensible score is preferable to an inflated score based on unverified future information.
+Both primary training workflows have now completed under feature contract 2026-12-09-v1. The main-branch point run [#48277851157](https://github.com/Harshithpatali/freshretailnet-demand-intelligence/actions/runs/48277851157) and quantile run [#48277851374](https://github.com/Harshithpatali/freshretailnet-demand-intelligence/actions/runs/48277851374) succeeded and published their manifests and evaluation artifacts. The feature contract passed in both runs. Their latest metrics and the remaining limitations are recorded in [Evidence status](EVIDENCE_STATUS_2026-12-09.md).
 
 ## 1. Temporal validation
 
@@ -67,7 +67,7 @@ scripts/forecast_monitoring.py reads the quantile prediction artifact and report
 
 PSI compares the first and second chronological halves of the current evaluation window. The default PSI labels (<0.10 low, 0.10-0.25 moderate, >=0.25 high) and monitoring alert thresholds are heuristics, not statistically calibrated service-level objectives.
 
-The initial report is a **retrospective batch monitor over the held-out evaluation artifact**. It is not yet continuous production monitoring: live forecast/actual records must be appended with consistent identifiers and dates, and metrics can only be computed after actual outcomes mature.
+The 9 December 2026 main-branch monitoring run [#48277851153](https://github.com/Harshithpatali/freshretailnet-demand-intelligence/actions/runs/48277851153) is a **retrospective batch monitor over the held-out evaluation artifact**. It reported calibrated P10-P90 coverage of 77.28% versus the 80% nominal target, with explicit low-coverage alerts for 10-15h and 16h+ stockout-exposure groups. It is not yet continuous production monitoring: live forecast/actual records must be appended with consistent identifiers and dates, and metrics can only be computed after actual outcomes mature.
 
 Run: **Forecast Quality and Drift Monitoring**.
 
@@ -85,9 +85,23 @@ This is a candidate calibration method, not a production promotion. A higher 16+
 
 Run: **Train FreshRetailNet Quantile Forecasts**. Review `conditional_conformal_calibration` in the R2 quantile metrics and the conditional coverage/width comparison in the dashboard.
 
+## 5A. Service-level optimizer: predicted versus empirical fill
+
+The last verified **Service-Level Inventory Decision Optimization** workflow is [run #46145312984](https://github.com/Harshithpatali/freshretailnet-demand-intelligence/actions/runs/46145312984), completed on 28 November 2026. The optimizer implementation reads the separate **FreshRetailNet-LT** rolling-backtest population (freshretailnet-lt-segment-backtest-artifacts); these results must not be pooled with the original FreshRetailNet-50K point/quantile evaluation.
+
+| Scenario | Requested fill | Theoretical expected fill | Empirical fill | Capacity-limited stores | Empirical target met |
+|---|---:|---:|---:|---:|---|
+| balanced_90pct | 90% | 94.17% | **79.63%** | 57 / 842 | No |
+| constrained_90pct | 90% | 71.06% | **60.10%** | 842 / 842 | No |
+| tight_95pct | 95% | 49.77% | **42.50%** | 842 / 842 | No |
+
+The optimizer labelled 785 stores in the balanced scenario as expected to meet the target, but the aggregate empirical fill still failed the 90% target. The constrained scenarios were capacity-limited at every store. The requested or model-expected service level is not the realized fill rate. Do not describe these scenarios as meeting a 90% or 95% SLA.
+
+A separate, newer FreshRetailNet-LT 70-day scenario workflow [#48277852176](https://github.com/Harshithpatali/freshretailnet-demand-intelligence/actions/runs/48277852176) reported baseline versus calibrated-specialist fill rates of 90.50% vs 90.29% (1-day lead/1-day review), 88.38% vs 88.06% (3-day lead/1-day review), 84.58% vs 84.07% (7-day lead/1-day review), and 67.06% vs 66.69% (7-day lead/7-day review with capacity and pack-size constraints). The calibrated specialist did not improve fill in these scenarios. All results are simulations against observed-sales proxies under illustrative assumptions, not operational guarantees.
+
 ## 6. Later untouched evaluation
 
-The current benchmark evaluation ends on 2024-07-02. A separate `raw/later_holdout.parquet` snapshot is required before a genuinely later test can be scored. The fail-closed readiness gate requires at least 14 strictly later, contiguous dates, no duplicate store-product-date rows and at least 95% of the benchmark series population. It only validates data readiness; it does not score models.
+The original FreshRetailNet-50K benchmark evaluation ends on 2024-07-02. As of 9 December 2026, no successful Later Untouched Holdout Readiness Gate result or later-holdout model score is published. A separately sourced raw/later_holdout.parquet snapshot is still required; the fail-closed gate requires at least 14 strictly later, contiguous dates, no duplicate store-product-day rows and at least 95% of the benchmark series population. The gate only validates data readiness; it does not score models. FreshRetailNet-LT is a different dataset population and cannot substitute for this holdout.
 
 See [Later Untouched Holdout Readiness](LATER_HOLDOUT_READINESS.md). Do not recycle dates already used in the existing benchmark as a later test.
 
