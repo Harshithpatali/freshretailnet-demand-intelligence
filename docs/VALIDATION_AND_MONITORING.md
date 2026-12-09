@@ -91,6 +91,18 @@ The quantile training workflow now evaluates validation-fitted split-conformal r
 
 The report includes overall held-out coverage and interval width, plus post-hoc breakdowns by the contemporaneous evaluation stockout-exposure buckets. Target-day exposure is used only to diagnose subgroup coverage; it does not select the interval at prediction time. This experiment tests the coverage/width trade-off. It does not guarantee that widening the interval resolves temporal under-coverage, and the 16h+ bucket remains a release blocker for high-stockout service use until empirical evidence supports a usable interval.
 
+The 9 December rerun produced the following held-out trade-off:
+
+| Nominal level | Overall coverage | Overall width | 16h+ coverage | 16h+ width |
+|---:|---:|---:|---:|---:|
+| 80% | 77.28% | 1.210 | 42.89% | 1.457 |
+| 85% | 82.27% | 1.310 | 50.69% | 1.539 |
+| 90% | 87.66% | 1.451 | 63.86% | 1.647 |
+| 95% | 93.51% | 1.713 | 78.67% | 1.846 |
+
+The 95% validation setting materially raises coverage but is still below its nominal level in the 16h+ segment. It is not promoted as a 95% interval or service promise. See [quantile evaluation results](results/quantile_evaluation.md).
+
+
 The workflow publishes `quantile-model-artifacts/calibration_level_sensitivity.csv`. Compare held-out coverage and width together; do not promote a wider interval based on coverage alone or tune against the held-out evaluation labels.
 
 ## 5A. Service-level optimizer: predicted versus empirical fill
@@ -113,7 +125,7 @@ The inventory engine now retains the moment-matched lognormal as its reference d
 
 The candidate is optimized under the same cost, pack, MOQ, storage and replenishment assumptions as the reference, then scored on the five later, disjoint seven-day windows. The output `inventory_optimizer_distribution_policy_comparison.csv` compares theoretical expected fill with later empirical fill, cycle service, capacity-limited stores and simulated cost for each scenario and distribution method.
 
-Five samples per series give weak tail resolution. This is a challenger diagnostic, not an automatic replacement for the lognormal reference. Do not promote unless later-window empirical fill and cost improve consistently and capacity constraints are still satisfied. The population is FreshRetailNet-LT and remains separate from FreshRetailNet-50K.
+Five samples per series give weak tail resolution. In the 9 December rerun, the empirical-bootstrap challenger reduced later fill in all three scenarios (balanced 79.41% vs 79.66%; constrained 59.84% vs 60.07%; tight 41.94% vs 42.48%). Costs fell in the two constrained scenarios but service also worsened, so the challenger was not promoted. The lognormal remains the reference. The population is FreshRetailNet-LT and remains separate from FreshRetailNet-50K. See [inventory optimizer backtest results](results/inventory_optimizer_backtest.md).
 
 ## 6. Later untouched evaluation
 
@@ -132,6 +144,8 @@ API routes:
 - /api/v1/monitoring/forecast-quality
 - /api/v1/monitoring/forecast-quality/daily
 - /api/v1/monitoring/forecast-quality/drift
+- /api/v1/monitoring/forecast-quality/calibration-sensitivity
+- /api/v1/inventory/optimizer/distribution-policies
 - /api/v1/demand-censoring/sensitivity
 - /api/v1/demand-censoring/sensitivity/buckets
 - /api/v1/inventory/scenarios
