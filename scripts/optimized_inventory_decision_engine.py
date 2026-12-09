@@ -185,6 +185,14 @@ def build_demand_distribution(
             0.0,
             float(row.forecast_mean_7d) + errors - float(np.mean(errors)) + bias,
         )
+        # The non-negative projection can shift the sample mean upward. Recenter
+        # the empirical support to the calibrated demand mean so the MILP uses
+        # a consistent denominator for expected fill.
+        sample_mean = float(samples.mean())
+        if mean > 0.0 and sample_mean > 0.0:
+            samples = samples * (mean / sample_mean)
+        elif mean > 0.0:
+            samples = np.full(len(samples), mean, dtype=float)
         pooled = tier_errors[str(row.demand_segment)] - bias
         conformal = max(0.0, float(np.quantile(pooled, 0.90, method="higher")))
         corrected_means.append(mean)
