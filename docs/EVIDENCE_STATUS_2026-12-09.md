@@ -12,7 +12,7 @@ A successful workflow means the job ran and artifacts were published. It does no
 | Area | Latest evidence | Status |
 |---|---|---|
 | Forecast-time feature contract and point model | Feature-contract v1 passed; held-out WAPE 35.23% vs 41.83% seasonal-naive | Completed for current benchmark |
-| Prediction intervals | 77.28% calibrated coverage vs 80% nominal; 16h+ stockout bucket 42.89% | **Not adequate for high-stockout use** |
+| Prediction intervals | P80: 77.28% overall / 42.89% in 16h+; P95 sensitivity: 93.51% overall / 78.67% in 16h+ | **Improved by widening; still not reliable for high-stockout use** |
 | Service-level optimization | Last 90% target scenario achieved 79.63% empirical fill; constrained scenarios materially lower | **Target not met; external cohort** |
 | Later untouched original-cohort holdout | No gate pass or score published; later snapshot still required | **Blocked** |
 | Render deployment | Live on merged main commit after redeploy; process startup succeeded | Deployment completed |
@@ -59,6 +59,20 @@ The held-out nominal coverage is 80%; observed coverage of 77.28% is below targe
 The 16h+ bucket contains **12,541 rows**. The conditional prior-exposure interval and predicted-risk-conditioned interval also remain weak in this bucket: 43.21% and 43.56% coverage respectively. These experimental methods are not promoted. The current interval should not be presented as an 80% service guarantee, especially for high-stockout observations.
 
 The exposure buckets use contemporaneous evaluation stockout hours for retrospective diagnosis only. They are not predictor features and do not establish a causal stockout effect.
+
+### Validation-fitted interval-width sensitivity
+
+Workflow [#48314047196](https://github.com/Harshithpatali/freshretailnet-demand-intelligence/actions/runs/48314047196) evaluated 80/85/90/95% split-conformal nominal levels. Radii were fitted using chronological validation residuals only and applied unchanged to held-out evaluation predictions. The sensitivity output is published at `quantile-model-artifacts/calibration_level_sensitivity.csv`.
+
+| Nominal level | Overall held-out coverage | Overall mean width | 16h+ coverage | 16h+ mean width |
+|---:|---:|---:|---:|---:|
+| 80% | 77.28% | 1.210 | 42.89% | 1.457 |
+| 85% | 82.27% | 1.310 | 50.69% | 1.539 |
+| 90% | 87.66% | 1.451 | 63.86% | 1.647 |
+| 95% | 93.51% | 1.713 | 78.67% | 1.846 |
+
+Widening improves the difficult segment but does not close the gap: even the 95% validation target covers 78.67% of 16h+ evaluation rows. It also increases overall mean width from 1.210 to 1.713. These are sensitivity results, not a promoted 95% interval or a high-stockout service guarantee.
+
 
 ## 4. Service levels: expected fill is not empirical fill
 
