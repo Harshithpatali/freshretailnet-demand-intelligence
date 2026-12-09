@@ -327,7 +327,7 @@ For deployment configuration and troubleshooting, refer to [docs/APP_DEPLOYMENT.
 The reported results should be interpreted in the context of the dataset, target definition and evaluation design.
 
 1. **Observed sales are not necessarily unconstrained demand.** The model predicts observed `sale_amount`. When a product is unavailable, recorded sales may be lower than the demand that would have occurred if stock had been available. The model should not be described as directly estimating latent demand.
-2. **Aggregate under-forecasting remains.** The reported bias is approximately −5.40%. This matters when forecasts are used as inputs to inventory decisions.
+2. **Bias must be tied to the forecast output and run.** The latest point LightGBM reports +2.11% signed bias using (prediction − observed sales) / observed sales, indicating modest aggregate over-forecasting. The separate quantile-model P50 monitor reports −2.11%; do not combine those values or reuse the older pre-contract −5.40% figure as the current point-model result.
 3. **Prediction intervals are not yet at their nominal coverage.** The calibrated P10–P90 interval achieved 77.28% coverage against an 80% target; coverage falls to 42.89% for observations with 16h+ contemporaneous stockout exposure.
 4. **Inventory outputs are simulation results.** Fill rates and costs depend on the configured lead times, review periods, holding costs, shortage penalties and ordering costs. They are not measured business savings.
 5. **Descriptive patterns are not causal estimates.** Associations across discounts, calendar indicators, stockout exposure and observed sales do not establish causal effects.
