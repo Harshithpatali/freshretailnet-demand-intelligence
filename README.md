@@ -165,10 +165,9 @@ For the exact Render and Streamlit Community Cloud setup, see [APP_DEPLOYMENT.md
 pip install -r requirements-dev.txt
 python -m compileall -q api dashboard src scripts experiments tests
 pytest -q tests
-ruff check --select F --target-version py311 api dashboard tests scripts src experiments
 ```
 
-The CI workflow runs the project’s maintained Ruff target list and offline tests. Cloud dependencies are mocked where appropriate, so a passing offline suite does not by itself prove external service availability.
+The CI workflow runs the maintained Ruff target list, Python compilation and offline tests (see [app-quality.yml](.github/workflows/app-quality.yml)). Cloud dependencies are mocked where appropriate, so a passing offline suite does not by itself prove external service availability.
 
 ## Repository map
 
