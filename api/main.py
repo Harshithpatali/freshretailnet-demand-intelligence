@@ -648,6 +648,19 @@ def _require_columns(frame: pd.DataFrame, key: str, required: set[str]) -> pd.Da
         )
     return frame
 
+@app.get("/", include_in_schema=False)
+def api_index():
+    """Expose a small API index for deployment probes and first-time visitors."""
+    return {
+        "service": "FreshRetailNet Demand Intelligence API",
+        "status": "ok",
+        "health": "/health",
+        "readiness": "/ready",
+        "documentation": "/docs",
+        "overview": "/api/v1/overview",
+    }
+
+
 @app.get("/health")
 def health():
     """Liveness endpoint; it does not depend on R2 availability."""
