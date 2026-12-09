@@ -59,6 +59,25 @@ def metrics(y,p):
   "wape_pct":float(100*e.sum()/max(np.abs(y).sum(),1e-9)),
   "bias_pct":float(100*(p-y).sum()/max(y.sum(),1e-9))}
 
+def add_lagged_optional_covariates(base_frame, raw_frame, optional_columns):
+ """Join prior-observation price/promotion fields, never target-day values."""
+ if not optional_columns:
+  return base_frame
+ missing=set(optional_columns)-set(raw_frame.columns)
+ if missing:
+  raise ValueError(f"Optional source columns are missing: {sorted(missing)}")
+ history=(
+  raw_frame.select(GROUP+["dt"]+list(optional_columns))
+  .with_columns(pl.col("dt").cast(pl.String).str.to_date(strict=False).alias("date"))
+  .sort(GROUP+["date"])
+ )
+ lagged=history.with_columns([
+  pl.col(column).shift(1).over(GROUP).alias(f"{column}_lag1")
+  for column in optional_columns
+ ]).select(GROUP+["date"]+[f"{column}_lag1" for column in optional_columns])
+ return base_frame.join(lagged,on=GROUP+["date"],how="left")
+
+
 def category_align(frames,cats):
  fs=[x.copy() for x in frames]
  for c in cats:
@@ -114,20 +133,18 @@ def main():
   raw_cols=raw["train"].columns
   combined=pl.concat([raw["train"],raw["eval"]],how="diagonal_relaxed").sort(GROUP+["dt"])
   base=load_features_from_frame(combined)
-  frame=add_demand_profile(base)
-  # Optional covariates: use only one-day-lagged numeric fields whose names indicate price/promotion.
+  # Identify optional numeric price/promotion fields in the raw schema, then
+  # join only their previous-observation values into the forecast-safe frame.
   raw_schema=combined.schema
   optional=[]
-  for c,dtype in raw_schema.items():
-   if re.search(r"price|promo|discount|markdown",c,re.I) and c not in GROUP+["dt","sale_amount"]:
-    if dtype in (pl.Float32,pl.Float64,pl.Int8,pl.Int16,pl.Int32,pl.Int64,pl.UInt8,pl.UInt16,pl.UInt32,pl.UInt64):
-     optional.append(c)
-  if optional:
-   lagged=[pl.col(c).shift(1).over(GROUP).alias(f"{c}_lag1") for c in optional]
-   frame=frame.with_columns(lagged)
-  # Remove contemporaneous optional price/promo fields; retain their lagged versions only.
-  drop_now=[c for c in optional if c in frame.columns]
-  if drop_now: frame=frame.drop(drop_now)
+  numeric_types=(pl.Float32,pl.Float64,pl.Int8,pl.Int16,pl.Int32,pl.Int64,
+                 pl.UInt8,pl.UInt16,pl.UInt32,pl.UInt64)
+  for column,dtype in raw_schema.items():
+   if re.search(r"price|promo|discount|markdown",column,re.I):
+    if column not in GROUP+["dt","sale_amount"] and dtype in numeric_types:
+     optional.append(column)
+  frame=add_lagged_optional_covariates(base,combined,optional)
+  frame=add_demand_profile(frame)
   horizon_results=[]; pred_rows=[]; segment_rows=[]; audits=[]
   all_dates=sorted(pd.to_datetime(frame["date"].to_list()).normalize().unique())
   eval_source_dates=sorted(pd.to_datetime(raw["eval"]["dt"].to_list()).normalize().unique())
