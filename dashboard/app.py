@@ -397,6 +397,7 @@ st.markdown(
     unsafe_allow_html=True,
 )
 st.caption("Observed-sales forecasting · stockout diagnostics · probabilistic intervals · inventory policy simulation")
+st.caption("Target: globally normalized observed sales, not uncensored demand, raw units, revenue or profit. Stockouts can censor the observations; inventory costs and service levels are illustrative simulations, not measured retailer savings or live SLAs.")
 overview = {}
 health = {}
 try:
