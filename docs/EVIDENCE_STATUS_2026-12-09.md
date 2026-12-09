@@ -131,7 +131,7 @@ Render service `freshretailnet-demand-intelligence` is configured for branch `ma
 - Uvicorn startup completed
 - Runtime logs show HTTP 200 for `/`, `/health`, `/ready`, `/api/v1/overview`, `/api/v1/dataset-eda` and `/api/v1/sql-eda`
 
-The live API smoke checks also passed liveness, R2 readiness and the published point/quantile artifact-availability checks in [run #48302855504](https://github.com/Harshithpatali/freshretailnet-demand-intelligence/actions/runs/48302855504).
+The live API smoke run [#48316581112](https://github.com/Harshithpatali/freshretailnet-demand-intelligence/actions/runs/48316581112) passed liveness, R2 readiness, point/quantile artifact availability, validation-fitted calibration-sensitivity retrieval and the lognormal/empirical inventory policy comparison endpoints. Its best-effort headless Streamlit browser diagnostic is still running; that check is non-blocking because the runner previously received a blank Streamlit shell despite the owner-visible working dashboard. The earlier API-only check [#48302855504](https://github.com/Harshithpatali/freshretailnet-demand-intelligence/actions/runs/48302855504) also passed.
 
 ### Streamlit dashboard: visibly running; automation limitation documented
 
