@@ -1,13 +1,6 @@
 name: Live API and dashboard smoke checks
 
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - ".github/workflows/deployment-smoke-check.yml"
-      - "api/**"
-      - "dashboard/**"
   workflow_dispatch:
   workflow_run:
     workflows:
@@ -35,24 +28,27 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          health="$(curl --fail --silent --show-error --location --retry 8 --retry-all-errors --retry-delay 10 "$API_BASE_URL/health")"
+          root="$(curl --fail --silent --show-error --location --retry 12 --retry-all-errors --retry-delay 10 --max-time 25 "$API_BASE_URL/")"
+          python -c 'import json,sys; p=json.loads(sys.argv[1]); assert p.get("status") == "ok" and p.get("health") == "/health", p; print("API root index passed")' "$root"
+
+          health="$(curl --fail --silent --show-error --location --retry 12 --retry-all-errors --retry-delay 10 --max-time 25 "$API_BASE_URL/health")"
           python -c 'import json,sys; p=json.loads(sys.argv[1]); assert p.get("status") == "ok", p; print("API liveness passed:", p)' "$health"
 
-          ready="$(curl --fail --silent --show-error --location --retry 8 --retry-all-errors --retry-delay 10 "$API_BASE_URL/ready")"
+          ready="$(curl --fail --silent --show-error --location --retry 12 --retry-all-errors --retry-delay 10 --max-time 25 "$API_BASE_URL/ready")"
           python -c 'import json,sys; p=json.loads(sys.argv[1]); assert p.get("status") == "ready" and p.get("r2_reachable") is True, p; print("R2 readiness passed")' "$ready"
 
       - name: Check published point and quantile artifacts through API
         shell: bash
         run: |
           set -euo pipefail
-          overview="$(curl --fail --silent --show-error --location --retry 8 --retry-all-errors --retry-delay 10 "$API_BASE_URL/api/v1/overview")"
+          overview="$(curl --fail --silent --show-error --location --retry 12 --retry-all-errors --retry-delay 10 --max-time 25 "$API_BASE_URL/api/v1/overview")"
           python -c 'import json,sys; p=json.loads(sys.argv[1]); status=p.get("artifact_status", {}); required=("point_forecast", "quantile_forecast"); missing=[k for k in required if status.get(k, {}).get("available") is not True]; assert not missing, {"missing_or_unavailable": missing, "artifact_status": status}; print("Point and quantile artifacts are available through the API")' "$overview"
 
       - name: Check Streamlit landing page responds
         shell: bash
         run: |
           set -euo pipefail
-          status="$(curl --silent --show-error --location --retry 8 --retry-all-errors --retry-delay 10 --output /tmp/streamlit.html --write-out '%{http_code}' "$STREAMLIT_URL")"
+          status="$(curl --silent --show-error --location --retry 12 --retry-all-errors --retry-delay 10 --max-time 25 --output /tmp/streamlit.html --write-out '%{http_code}' "$STREAMLIT_URL")"
           test "$status" = "200"
           grep -qi "streamlit" /tmp/streamlit.html
           echo "Streamlit landing page returned HTTP 200"
