@@ -93,18 +93,21 @@ This is an external data/provenance dependency. Do not create synthetic future r
 
 ## 6. Deployment state and verification limits
 
-Render service freshretailnet-demand-intelligence is configured for branch main with auto-deploy enabled. The previous deployment was stale (1 December 2026, commit e475791c). A redeploy then completed successfully:
+Render service `freshretailnet-demand-intelligence` is configured for branch `main` with auto-deploy enabled. The current API deployment is live:
 
-- Deployment ID: dep-dcciv5utlv9c73d93bv0
-- Commit: 43e814ba8a986d075103b9ef6847df3807fe7f03
-- Started: 9 December 2026 10:38:15 UTC
-- Finished/live: 9 December 2026 10:39:17 UTC
-- Render build and deploy events: succeeded
-- Runtime: Uvicorn process started and FastAPI application startup completed
+- Deployment ID: `dep-dccj4b3rjlhs73819fug`
+- Code commit: `40f1a68728b58a69263f7ba2e8776feaf85fc91d`
+- Started: 9 December 2026 10:49:16 UTC
+- Finished/live: 9 December 2026 10:50:13 UTC
+- Build and deploy events: succeeded
+- Uvicorn started and FastAPI startup completed
+- Render runtime logs show HTTP 200 for `GET /`, `GET /health`, `GET /ready` and `GET /api/v1/overview`
 
-The API exposes /health, /ready and /api/v1/overview. The Render runtime log from the first deploy showed HEAD / and GET / returning 404 because no root route was defined; a small API index route has now been added to main to make the root probe return a service-status document. Render's healthCheckPath remains unset. Independent HTTP responses from /health, /ready and Streamlit could not be captured in this execution environment because browser access and shell DNS lookup failed. The repository includes [Live API and dashboard smoke checks](../.github/workflows/deployment-smoke-check.yml), which check the API index, liveness, R2 readiness, point/quantile artifact availability through the API and Streamlit landing-page response. It is configured for manual execution and after successful main-branch API/dashboard quality workflows. The new root-route deployment and first smoke-run result are pending.
+The Live API and dashboard smoke workflow [#48285046087](https://github.com/Harshithpatali/freshretailnet-demand-intelligence/actions/runs/48285046087) successfully verified API liveness, R2 readiness, and availability of both point-forecast and quantile artifacts through the deployed API. The API/dashboard quality workflow [#48285046026](https://github.com/Harshithpatali/freshretailnet-demand-intelligence/actions/runs/48285046026) also passed Python compilation, Ruff and the offline test suite.
 
-Links: [Render API](https://freshretailnet-demand-intelligence.onrender.com) · [Streamlit dashboard](https://freshretailnet-demand-intelligence-v1.streamlit.app/).
+The initial Streamlit smoke used plain `curl` and failed with an infinite redirect chain (50 redirects). This is not sufficient evidence that the browser app is broken: Streamlit Community Cloud has a documented issue where non-browser clients can loop through its auth/session flow because they cannot execute JavaScript or maintain the required browser cookies ([Streamlit issue #15369](https://github.com/streamlit/streamlit/issues/15369)). The smoke workflow has therefore been changed to use Chromium and verify the rendered dashboard itself, including the hero, live API readiness message and API-backed forecast metric. **The browser-based Streamlit result is pending; do not treat the earlier curl failure as a conclusive app outage or as a successful dashboard test.**
+
+Render's `healthCheckPath` remains unset; the repeatable smoke workflow checks liveness and readiness explicitly. The API and Streamlit deployment links are [Render API](https://freshretailnet-demand-intelligence.onrender.com) and [Streamlit dashboard](https://freshretailnet-demand-intelligence-v1.streamlit.app/).
 
 ## 7. Main-branch workflow evidence
 
