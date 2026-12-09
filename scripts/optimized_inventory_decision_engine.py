@@ -505,6 +505,7 @@ def main():
         scenario_metrics = []
         scenario_segment_results = []
         scenario_capacity_diagnostics = []
+        distribution_policy_rows = []
         for scenario in SCENARIOS:
             config = {key: value for key, value in scenario.items() if key != "name"}
             print(f"Optimizing scenario {scenario['name']}: {config}", flush=True)
@@ -559,6 +560,58 @@ def main():
             scenario_evaluation.append(evaluated)
             scenario_metrics.append(metrics)
 
+            distribution_policy_rows.append({
+                "scenario": scenario["name"],
+                "distribution_method": "moment_lognormal",
+                "target_fill_rate": float(scenario["target_fill_rate"]),
+                "theoretical_expected_fill_rate": metrics["theoretical_expected_fill_rate"],
+                "empirical_fill_rate": metrics["empirical_fill_rate"],
+                "empirical_cycle_service_level": metrics["empirical_cycle_service_level"],
+                "empirical_service_target_met": metrics["service_target_met_empirically"],
+                "capacity_limited_store_count": metrics["capacity_limited_store_count"],
+                "total_simulated_cost": metrics["total_simulated_cost"],
+            })
+
+            # Diagnostic challenger: use the five observed calibration-window
+            # protection-demand samples directly instead of imposing a lognormal
+            # tail. This is not promoted automatically; the later windows score it.
+            empirical_decisions, empirical_stores = optimize_network(
+                demand_inputs,
+                target_fill_rate=float(scenario["target_fill_rate"]),
+                protection_days=PROTECTION_DAYS,
+                storage_capacity_days=float(scenario["storage_capacity_days"]),
+                replenishment_capacity_days=float(scenario["replenishment_capacity_days"]),
+                max_order_days_per_sku=float(scenario["max_order_days_per_sku"]),
+                pack_size=0.10,
+                min_order_qty=0.20,
+                unit_holding_cost=0.05,
+                unit_shortage_cost=2.0,
+                fixed_order_cost=5.0,
+                max_options_per_sku=60,
+                distribution_method="empirical_bootstrap",
+            )
+            _, empirical_metrics = evaluate_decisions(
+                empirical_decisions, evaluation, scenario["name"],
+                float(scenario["target_fill_rate"]),
+            )
+            empirical_expected_fill = float(
+                empirical_decisions.expected_fulfilled.sum()
+                / max(empirical_decisions.distribution_mean.sum(), 1e-12)
+            )
+            distribution_policy_rows.append({
+                "scenario": scenario["name"],
+                "distribution_method": "empirical_bootstrap",
+                "target_fill_rate": float(scenario["target_fill_rate"]),
+                "theoretical_expected_fill_rate": empirical_expected_fill,
+                "empirical_fill_rate": empirical_metrics["empirical_fill_rate"],
+                "empirical_cycle_service_level": empirical_metrics["empirical_cycle_service_level"],
+                "empirical_service_target_met": empirical_metrics["service_target_met_empirically"],
+                "capacity_limited_store_count": int(
+                    (empirical_stores["status"] == "CAPACITY_LIMITED_SLA_INFEASIBLE").sum()
+                ),
+                "total_simulated_cost": empirical_metrics["total_simulated_cost"],
+            })
+
         decision_frame = pd.concat(scenario_decisions, ignore_index=True)
         store_frame = pd.concat(scenario_stores, ignore_index=True)
         evaluation_frame = pd.concat(scenario_evaluation, ignore_index=True)
@@ -603,6 +656,7 @@ def main():
             f"{OUT}/inventory_optimizer_manifest.json",
             f"{OUT}/inventory_optimizer_segment_results.csv",
             f"{OUT}/inventory_optimizer_distribution_diagnostics.csv",
+            f"{OUT}/inventory_optimizer_distribution_policy_comparison.csv",
         ]
         provenance = build_provenance(
             "Service-Level Constrained Inventory Optimizer",
@@ -623,6 +677,13 @@ def main():
                 "bias_estimator": "median forecast residual with shrinkage toward demand-tier median",
                 "scale_estimator": "1.4826 * median absolute deviation with tier-scale shrinkage",
                 "prior_strength": 3.0,
+            },
+            "distribution_policy_comparison": {
+                "reference": "moment_lognormal",
+                "challenger": "empirical_bootstrap",
+                "calibration_samples_per_series": 5,
+                "results": distribution_policy_rows,
+                "interpretation": "The empirical challenger uses only five prior non-overlapping calibration windows. Compare later-window empirical fill and simulated cost; do not promote based on theoretical fill alone.",
             },
             "distribution_diagnostics": {
                 "reference_optimizer_distribution": "moment_lognormal",
@@ -667,6 +728,7 @@ def main():
             (demand_inputs, "inventory_optimizer_demand_calibration.csv", output_keys[4]),
             (segment_frame, "inventory_optimizer_segment_results.csv", output_keys[6]),
             (distribution_frame, "inventory_optimizer_distribution_diagnostics.csv", output_keys[7]),
+            (pd.DataFrame(distribution_policy_rows), "inventory_optimizer_distribution_policy_comparison.csv", output_keys[8]),
         ]
         for frame, filename, key in csvs:
             path = root / filename
@@ -684,6 +746,7 @@ def main():
             "scenarios": scenario_metrics,
             "capacity_diagnostics": scenario_capacity_diagnostics,
             "distribution_diagnostics": _json_records(distribution_frame),
+            "distribution_policy_comparison": distribution_policy_rows,
             "artifacts": output_keys,
         }, indent=2, default=str), flush=True)
 
